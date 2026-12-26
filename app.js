@@ -1,4 +1,4 @@
-import { LIMITS, GREEN, ORANGE, RED, beaufort, compass, isDark, sector, distanceKm, summariseBuoys, judge, greenWindows } from './rules.js';
+import { LIMITS, GREEN, ORANGE, RED, beaufort, compass, isDark, sector, distanceKm, summariseBuoys, judge, greenWindows } from './rules.js?v=ffe80705';
 
 const MARINA = { lat: 52.533, lon: 5.442 };
 const OPEN_LAKE = { lat: 52.6, lon: 5.48 }; // IJsselmeer, about 8 km out: rougher than the harbour forecast
@@ -288,15 +288,18 @@ function drawTiles(live, now) {
   const s = (key, at) => live.near.find((x) => x.name === at)?.[key];
   const ago = (m) => (m ? `${Math.max(0, Math.round((now - m.t) / MIN))} min ago` : '');
   const w = s('wind', live.windAt), g = s('gust', live.gustAt), wave = live.waves;
+  const short = (name) => name.replace(/^(Markermeer|IJsselmeer),? /, '').replace(/ IJsselmeer$/, '');
+  // Name, value, then two short lines, so all four tiles line up.
   const tiles = [
-    ['Wind now', w ? `${kn(live.wind)} kn` : '–', w ? `Bft ${beaufort(live.wind)}, ${live.windAt}, ${ago(w)}` : 'No live reading', live.wind > LIMITS.buoyWind],
-    ['Gusts now', g ? `${kn(live.gust)} kn` : '–', g ? `${live.gustAt}, ${ago(g)}` : 'No live reading', live.gust > LIMITS.buoyGust],
-    ['From', live.dir !== null ? compass(live.dir) : '–', live.dir !== null ? { good: 'Offshore, flatter water', southwest: 'Partly sheltered', west: 'Less shelter', north: 'Onshore, lee shore' }[sector(live.dir)] : 'No live reading'],
-    ['Waves', wave ? `${wave.wave.v.toFixed(2)} m` : '–', wave ? `${wave.swell ? `Swell ${wave.swell.v.toFixed(2)} m, ` : ''}${wave.name}, ${wave.km.toFixed(0)} km away, ${ago(wave.wave)}` : 'No live reading'],
+    ['Wind', w ? `${kn(live.wind)} kn` : '–', w ? `Bft ${beaufort(live.wind)}, ${short(live.windAt)}` : 'No live reading', ago(w), live.wind > LIMITS.buoyWind],
+    ['Gusts', g ? `${kn(live.gust)} kn` : '–', g ? short(live.gustAt) : 'No live reading', ago(g), live.gust > LIMITS.buoyGust],
+    ['From', live.dir !== null ? compass(live.dir) : '–', live.dir !== null ? { good: 'Offshore wind', southwest: 'Partly sheltered', west: 'Less shelter', north: 'Onshore wind' }[sector(live.dir)] : 'No live reading', live.dir !== null ? ago(s('dir', live.windAt)) : ''],
+    ['Waves', wave ? `${wave.wave.v.toFixed(2)} m` : '–', wave ? `${short(wave.name)}, ${wave.km.toFixed(0)} km` : 'No live reading', wave ? ago(wave.wave) : ''],
   ];
-  $('tiles').replaceChildren(...tiles.map(([name, big, note, over]) => {
-    const d = el('div', over ? 'over' : ''), dd = el('dd', 'big', big);
-    d.append(el('dt', '', over ? `${name}: over limit` : name), dd, el('small', '', note)); return d;
+  $('tiles').replaceChildren(...tiles.map(([name, big, where, when, over]) => {
+    const d = el('div', over ? 'over' : ''), dt = el('dt', '', name);
+    if (over) dt.append(el('b', '', 'Over limit'));
+    d.append(dt, el('dd', 'big', big), el('dd', 'note', where), el('dd', 'note', when || '\u00a0')); return d;
   }));
 }
 

@@ -69,7 +69,11 @@ A masthead sensor measures apparent wind, which includes the boat's own motion. 
 * Calm readings never improve a colour. Missing data never gives a green.
 * Setting the KNMI marine forecast to **Steady 5 or more** turns the next 24 hours red. The setting clears at midnight.
 
-All limits are at the top of `rules.js`. Run the tests after changing them:
+All limits are at the top of `rules.js`. After changing any file of the page, run both of these. The first makes sure browsers pick up the new version:
+
+```bash
+npm run stamp
+```
 
 ```bash
 npm test

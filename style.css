@@ -23,13 +23,15 @@ a{color:inherit}
 .verdict .word{grid-area:word}
 .verdict .say{grid-area:say}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin:0}
-.tiles div{background:var(--card);border:1px solid var(--line);border-radius:.9rem;padding:.7rem .9rem;display:flex;flex-direction:column}
-.tiles dt{color:var(--muted);font-size:.9rem}
+.tiles div{background:var(--card);border:1px solid var(--line);border-radius:.9rem;padding:.6rem .85rem;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.tiles dt{color:var(--muted);font-size:.9rem;display:flex;justify-content:space-between;align-items:center;gap:.3rem}
+.tiles dt b{background:var(--r);color:var(--r-ink);border-radius:.35rem;padding:.05rem .4rem;font-size:.75rem;font-weight:600;white-space:nowrap}
+.tiles .note{color:var(--muted);font-size:.85rem;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tiles dd{margin:0}
 .tiles .big{font-size:1.75rem;font-weight:650;line-height:1.2}
-.tiles small{color:var(--muted);line-height:1.3;margin-top:auto;padding-top:.2rem}
-.tiles .over{border:2px solid var(--r)}
-@media(min-width:56rem){.top{grid-template-columns:1.25fr 1fr}.top .status{grid-column:1/-1}.verdict{grid-template:"word photo" auto "say photo" auto/1fr auto;align-content:center;column-gap:1.4rem}.boat{width:7.5rem;align-self:center}}
+.tiles .over{border-color:var(--r);box-shadow:inset 0 0 0 1px var(--r)}
+@media(min-width:44rem){.top{grid-template-columns:1fr 1fr}.top .status{grid-column:1/-1}.verdict{grid-template:"word photo" auto "say photo" auto/1fr auto;align-content:center;column-gap:1.4rem}.boat{width:7.5rem;align-self:center}}
+@media(min-width:44rem) and (max-width:63.99rem){.verdict{grid-template:"word word" auto "say photo" auto/1fr auto;column-gap:1rem}.top .verdict h2{font-size:1.8rem}.boat{width:6.5rem}}
 .bar{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;margin-top:1.7rem}
 .bar h2{font-size:1.1rem;margin:0}
 .bar .seg button{padding:.4rem .8rem}
