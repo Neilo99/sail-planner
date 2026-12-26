@@ -60,6 +60,7 @@ A masthead sensor measures apparent wind, which includes the boat's own motion. 
 | NW to NE | | up to 12 kn | above 12 kn |
 
 * A live reading above 15 kn, or gusts above 18 kn, makes the next three hours at least one colour worse.
+* If the measured wind direction gives a worse colour than the forecast direction, it counts for the next three hours. So 13 kn measured from the north is red even if the forecast says southeast.
 * If the lake is windier than forecast, the difference is added to the next six hours, fading out.
 * Calm readings never improve a colour. Missing data never gives a green.
 * Setting the KNMI marine forecast to **Steady 5 or more** turns everything red until midnight.

@@ -75,3 +75,12 @@ test('a nearby post without gusts does not hide the nearest gust reading', () =>
   const b = summariseBuoys([st({ name: 'Post', lat: 52.63, wind: m(19) }), st({ name: 'Mast', lat: 52.65, wind: m(22), gust: m(28) })], pos, NOW);
   assert.equal(b.wind, 22); assert.equal(b.gust, 28);
 });
+test('above 12 kn from WNW through N to ENE edges is red, forecast or measured', () => {
+  for (let d = 0; d < 360; d++) {
+    const north = d >= 292.5 || d < 67.5;
+    assert.equal(lvl(12.1, 15, d) === RED, north, `forecast ${d}`);
+    const j = judge(hrs(12.5, 15, 135), summariseBuoys([st({ wind: m(12.5), gust: m(15), dir: m(d) })], pos, NOW));
+    for (const i of [0, 1, 2]) assert.equal(j[i].level === RED, north, `measured ${d}, hour ${i}`);
+    assert.equal(j[3].level, GREEN);
+  }
+});

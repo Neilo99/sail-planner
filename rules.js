@@ -118,7 +118,7 @@ export function judge(hours, buoys, { marineFive = false } = {}) {
     const gust = Number.isFinite(h.gust) ? Math.max(h.gust + dg * k, wind) : h.gust;
     const plain = classify(h);
     let out = classify({ wind, gust, dir: h.dir });
-    if (i === 0 && buoys?.live && Number.isFinite(buoys.dir)) {
+    if (i < BREACH_HOURS && buoys?.live && Number.isFinite(buoys.dir)) {
       const seen = classify({ wind, gust, dir: buoys.dir });
       if (seen.level > out.level) out = { level: seen.level, reasons: [`Measured wind is ${compass(buoys.dir)}`, ...seen.reasons] };
     }
