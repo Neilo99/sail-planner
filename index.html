@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#123247">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=2f713051">
+<link rel="stylesheet" href="style.css?v=355ed120">
 </head>
 <body>
 <header>
@@ -59,6 +59,13 @@
   </section>
 
   <section>
+    <h2>Do other weather models agree?</h2>
+    <p id="models-note" class="muted"></p>
+    <div id="models" class="scroll" tabindex="0" role="region" aria-label="Weather models compared" hidden><table id="model-table" class="models"><thead></thead><tbody></tbody></table></div>
+    <p class="muted">KNMI sets the colours on this page. The others show how sure the forecast is. <a href="https://www.windy.com/?52.600,5.480,10" target="_blank" rel="noopener">Open the wind map on Windy</a></p>
+  </section>
+
+  <section>
     <h2>Live on the water</h2>
     <p id="live-note" class="muted"></p>
     <div class="scroll"><table id="stations"><thead><tr><th>Station</th><th>Wind</th><th>Gust</th><th>From</th><th>Waves</th><th>Read</th></tr></thead><tbody></tbody></table></div>
@@ -72,13 +79,14 @@
       <li><b>Red:</b> a steady 17 kn or more, gusts of 22 kn or more, or above 12 kn from NW to NE.</li>
       <li><b>Live readings</b> above 15 kn, or gusts above 18 kn, make the next three hours at least one colour worse. A measured direction that is worse than forecast, such as a swing to the north, also counts for three hours. If the lake is windier than forecast, the difference is added to the next six hours. Calmer readings never improve the colour. Live readings do not change hours further ahead.</li>
       <li><b>KNMI marine forecast</b> set to a steady 5 or more makes the next 24 hours red.</li>
+      <li><b>Other weather models</b> never change the colour. You get a note when any of them is less favourable than KNMI for your trip.</li>
     </ul>
   </details>
   <footer>
     <p>A planning aid, not a safety system. You decide whether to sail. Live readings can be up to an hour old.</p>
-    <p>Data: <a href="https://open-meteo.com/">Open-Meteo</a> (KNMI model), <a href="https://www.met.no/">MET Norway</a>, <a href="https://www.buienradar.nl">Buienradar.nl</a>, <a href="https://waterinfo.rws.nl/">Rijkswaterstaat</a>.</p>
+    <p>Data: <a href="https://open-meteo.com/">Open-Meteo</a> (KNMI, Météo-France, DWD, UK Met Office and ECMWF models), <a href="https://www.met.no/">MET Norway</a>, <a href="https://www.buienradar.nl">Buienradar.nl</a>, <a href="https://waterinfo.rws.nl/">Rijkswaterstaat</a>.</p>
   </footer>
 </main>
-<script type="module" src="app.js?v=45226c8f"></script>
+<script type="module" src="app.js?v=a742ea54"></script>
 </body>
 </html>

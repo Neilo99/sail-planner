@@ -145,6 +145,21 @@ export function judge(hours, buoys, { marineFive = false } = {}) {
   });
 }
 
+// Compare raw forecasts for one trip. An hour without wind, direction or gusts leaves that model out,
+// so missing data never counts as agreement. The result informs; it never changes the colour.
+export function compareModels(main, others, from, to) {
+  const span = (to - from) / 36e5;
+  const rate = (hours) => {
+    const trip = hours.filter((h) => h.t >= from && h.t < to);
+    const full = span > 0 && trip.length === span && trip.every((h) => [h.wind, h.dir, h.gust].every(Number.isFinite));
+    return full ? Math.max(...trip.map((h) => classify(h).level)) : null;
+  };
+  const base = rate(main);
+  const rated = others.map((o) => ({ name: o.name, level: rate(o.hours) })).filter((o) => o.level !== null);
+  const pick = (test) => (base === null ? [] : rated.filter((o) => test(o.level)));
+  return { base, count: rated.length, same: pick((l) => l === base), worse: pick((l) => l > base), better: pick((l) => l < base) };
+}
+
 // Every unbroken run of green daylight hours.
 export function greenWindows(judged) {
   const out = [];

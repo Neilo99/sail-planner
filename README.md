@@ -8,6 +8,10 @@ It is a planning aid, not a safety system.
 
 Choose when you would leave and how long you would sail, or tap one of the green daylight windows. The large panel then judges that trip. Use 12, 24 or 48 hours to zoom the chart. Live readings only affect the next six hours, so look again on the day.
 
+## Compare weather models
+
+KNMI's model sets the colours. Under **Do other weather models agree?** the page shows Météo-France, DWD, the UK Met Office and ECMWF beside it, rated with the same rules, and notes when any is less favourable for your trip. They never change the colour. They refresh every hour. An hour without gust data is not rated.
+
 ## Put it on GitHub
 
 1. In the repository, open **Settings > Pages**. Under **Build and deployment**, choose **Deploy from a branch**, then `main` and `/ (root)`.
@@ -81,7 +85,7 @@ npm test
 
 ## Where the data comes from
 
-* **Forecast:** KNMI's model through [Open-Meteo](https://open-meteo.com/), for the harbour and a point 8 km out on the IJsselmeer. The windier of the two counts. [MET Norway](https://www.met.no/) is the backup; it has no gusts, so it cannot give a green.
+* **Forecast:** KNMI's model through [Open-Meteo](https://open-meteo.com/), for the harbour and a point 8 km out on the IJsselmeer. The windier of the two counts. The comparison models come from the same service. [MET Norway](https://www.met.no/) is the backup; it has no gusts, so it cannot give a green.
 * **KNMI masts:** [Buienradar.nl](https://www.buienradar.nl), every 10 minutes, with gusts.
 * **Lake posts and waves:** [Rijkswaterstaat](https://waterinfo.rws.nl/), typically 20 to 40 minutes behind. Its service refuses calls from web pages, so a GitHub Action collects it. GitHub often starts scheduled jobs late, and can pause them after 60 days without activity in the repository. The laptop version collects it directly.
 

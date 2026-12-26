@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, isDark, sector, beaufort, compass, summariseBuoys, judge, greenWindows, distanceKm, GREEN, ORANGE, RED } from '../rules.js';
+import { classify, isDark, sector, beaufort, compass, summariseBuoys, judge, greenWindows, compareModels, distanceKm, GREEN, ORANGE, RED } from '../rules.js';
 
 const lvl = (wind, gust, dir) => classify({ wind, gust, dir }).level;
 const NOW = 1.8e12, pos = { lat: 52.533, lon: 5.442 };
@@ -99,4 +99,14 @@ test('sunrise and sunset at Lelystad, within 6 minutes', () => {
     assert.equal(isDark(r - six, pos), true); assert.equal(isDark(r + six, pos), false);
     assert.equal(isDark(s - six, pos), false); assert.equal(isDark(s + six, pos), true);
   }
+});
+
+test('model comparison: agreement, worse, and missing data left out', () => {
+  const end = NOW + 4 * 36e5, noGust = hrs().map((h, i) => (i === 2 ? { ...h, gust: null } : h));
+  const o = compareModels(hrs(), [{ name: 'same', hours: hrs(12) }, { name: 'north', hours: hrs(14, 17, 0) }, { name: 'gap', hours: noGust }, { name: 'short', hours: hrs().slice(0, 3) }], NOW, end);
+  assert.equal(o.base, GREEN); assert.equal(o.count, 2);
+  assert.deepEqual(o.same.map((x) => x.name), ['same']); assert.deepEqual(o.worse, [{ name: 'north', level: RED }]);
+  const none = compareModels([], [{ name: 'a', hours: hrs(20) }], NOW, end);
+  assert.equal(none.base, null); assert.equal(none.worse.length, 0);
+  assert.equal(compareModels(hrs(), [{ name: 'a', hours: hrs() }], 0, 0).count, 0);
 });

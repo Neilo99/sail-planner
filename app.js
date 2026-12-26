@@ -1,8 +1,10 @@
-import { LIMITS, GREEN, ORANGE, RED, beaufort, compass, isDark, sector, distanceKm, summariseBuoys, judge, greenWindows } from './rules.js?v=ffe80705';
+import { LIMITS, GREEN, ORANGE, RED, beaufort, compass, isDark, sector, distanceKm, summariseBuoys, judge, greenWindows, classify, compareModels } from './rules.js?v=ba108412';
 
 const MARINA = { lat: 52.533, lon: 5.442 };
 const OPEN_LAKE = { lat: 52.6, lon: 5.48 }; // IJsselmeer, about 8 km out: rougher than the harbour forecast
-const KN = 1.943844, MIN = 60000, HOUR = 60 * MIN, FORECAST_EVERY = 10 * MIN, MASTS_EVERY = 2 * MIN, POSTS_EVERY = 5 * MIN;
+const KN = 1.943844, MIN = 60000, HOUR = 60 * MIN, FORECAST_EVERY = 10 * MIN, MASTS_EVERY = 2 * MIN, POSTS_EVERY = 5 * MIN, MODELS_EVERY = HOUR;
+// Second opinions, shown beside the KNMI model. They never change the colour.
+const MODELS = { meteofrance_seamless: 'Météo-France', dwd_icon_seamless: 'DWD (Germany)', ukmo_seamless: 'UK Met Office', ecmwf_ifs: 'ECMWF (Europe)' };
 const INLAND = new Set([6269, 6273, 6249]); // Lelystad airport, Marknesse, Berkhout
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const $ = (id) => document.getElementById(id);
@@ -10,6 +12,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   mode: 'marina', gps: null, gpsError: null, watch: null,
   forecast: null, forecastAt: 0, forecastPos: null, forecastError: null,
+  models: null, modelsAt: 0, modelsPos: null,
   knmi: { list: [], ok: false }, rws: { list: [], ok: false }, onboard: { state: 'off' },
   lastLevel: null, worse: null, pick: null, hours: [], plan: { from: 0, to: 0 }, leave: null, range: 48,
 };
@@ -32,23 +35,31 @@ async function getJson(url, headers) {
 
 // ---- Forecast -------------------------------------------------------------
 
-async function openMeteo(points) {
+async function openMeteo(points, models) {
   const q = new URLSearchParams({
     latitude: points.map((p) => p.lat.toFixed(2)).join(','), longitude: points.map((p) => p.lon.toFixed(2)).join(','),
     hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
-    wind_speed_unit: 'kn', timeformat: 'unixtime', forecast_hours: String(FETCH), models: 'knmi_seamless',
+    wind_speed_unit: 'kn', timeformat: 'unixtime', forecast_hours: String(FETCH), models,
   });
   const j = await getJson(`https://api.open-meteo.com/v1/forecast?${q}`);
-  const places = (Array.isArray(j) ? j : [j]).map((p) => p.hourly);
-  const hours = places[0].time.map((t, i) => {
+  return (Array.isArray(j) ? j : [j]).map((p) => p.hourly);
+}
+
+// With several models in one answer, each name ends in the model it came from.
+function windiest(places, suffix = '') {
+  return places[0].time.map((t, i) => {
     // Use whichever place has the stronger wind, and the higher gust of the two.
-    const at = places.map((h) => ({ wind: h.wind_speed_10m[i], dir: h.wind_direction_10m[i], gust: h.wind_gusts_10m[i] }))
+    const at = places.map((h) => ({ wind: h[`wind_speed_10m${suffix}`]?.[i], dir: h[`wind_direction_10m${suffix}`]?.[i], gust: h[`wind_gusts_10m${suffix}`]?.[i] }))
       .filter((x) => Number.isFinite(x.wind) && Number.isFinite(x.dir));
     if (!at.length) return null;
     const top = at.reduce((a, b) => (b.wind > a.wind ? b : a));
     const gusts = at.map((x) => x.gust).filter(Number.isFinite);
     return { t: t * 1000, wind: top.wind, dir: top.dir, gust: gusts.length ? Math.max(...gusts) : null };
   }).filter(Boolean);
+}
+
+async function knmiForecast(points) {
+  const hours = windiest(await openMeteo(points, 'knmi_seamless'));
   if (hours.length < 12) throw new Error('Incomplete forecast');
   return { hours, main: true, source: 'KNMI model via Open-Meteo' };
 }
@@ -67,12 +78,14 @@ async function metNorway(p) {
   return { hours, source: 'MET Norway backup, without gusts' };
 }
 
+const forecastPoints = () => (state.mode === 'marina' ? [MARINA, OPEN_LAKE] : [position()]);
+
 async function loadForecast() {
   const p = position();
-  const points = state.mode === 'marina' ? [MARINA, OPEN_LAKE] : [p];
+  const points = forecastPoints();
   try {
     let f;
-    try { f = await openMeteo(points); } catch (e) {
+    try { f = await knmiForecast(points); } catch (e) {
       // A recent KNMI forecast with gusts beats a fresh backup without them.
       const near = state.forecastPos && distanceKm(state.forecastPos, p) < 5;
       if (near && state.forecast.main && Date.now() - state.forecastAt < 2 * HOUR) throw e;
@@ -82,6 +95,17 @@ async function loadForecast() {
     for (const h of f.hours) h.dark = isDark(h.t + HOUR / 2, p);
     Object.assign(state, { forecast: f, forecastAt: Date.now(), forecastPos: p, forecastError: null });
   } catch (e) { state.forecastError = e.message; }
+}
+
+// A separate request, so trouble here never touches the main forecast.
+async function loadModels() {
+  const p = position();
+  try {
+    const places = await openMeteo(forecastPoints(), Object.keys(MODELS).join(','));
+    const list = Object.entries(MODELS).map(([id, name]) => ({ name, hours: windiest(places, `_${id}`) })).filter((m) => m.hours.length);
+    if (!list.length) throw new Error('No other models');
+    Object.assign(state, { models: list, modelsAt: Date.now(), modelsPos: p });
+  } catch { due.models = Date.now() - MODELS_EVERY + 10 * MIN; } // keep the last ones and try again soon
 }
 
 // ---- Live readings --------------------------------------------------------
@@ -146,14 +170,14 @@ function setMode(mode) {
     }, (e) => { state.gpsError = e.code === 1 ? 'Location permission is off' : 'No GPS position yet'; render(); },
     { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 });
   }
-  loadForecast().then(render);
+  loadForecast().then(render); loadModels().then(render);
   render();
 }
 
 let moving = false;
 async function moved() {
   if (!moving && state.forecastPos && distanceKm(state.forecastPos, position()) > 2) {
-    moving = true; await loadForecast(); moving = false;
+    moving = true; await Promise.all([loadForecast(), loadModels()]); moving = false;
   }
   render();
 }
@@ -205,11 +229,15 @@ function render() {
 
   state.hours = hours;
   $('updated').textContent = state.checkedAt ? `Updates by itself. Live wind checked ${nlTime.format(state.checkedAt)}.` : '';
+  const models = usableModels(now, pos);
+  const main = usable && state.forecast.main ? state.forecast.hours : [];
+  const opinion = compareModels(main, models, plan[0]?.t ?? 0, plan.length ? plan.at(-1).t + HOUR : 0);
   verdict(plan, trip);
-  alerts({ live, marine, fix, boat, now, plan, trip });
+  alerts({ opinion, live, marine, fix, boat, now, plan, trip });
   drawTiles(live, now);
   drawChart();
   drawHours(hours);
+  drawModels(hours, main, models, opinion);
   drawStations(live, now);
 }
 
@@ -265,7 +293,7 @@ function verdict(plan, trip) {
   state.lastLevel = level;
 }
 
-function alerts({ live, marine, fix, boat, now, plan, trip }) {
+function alerts({ opinion, live, marine, fix, boat, now, plan, trip }) {
   const a = [];
   if (state.worse) a.push(state.worse);
   if (!live.lake && (state.knmi.ok || state.rws.ok)) a.push('No live wind from the lake right now. The colour rests on the forecast.');
@@ -275,6 +303,7 @@ function alerts({ live, marine, fix, boat, now, plan, trip }) {
   if (fix && now - fix.t > 5 * MIN) a.push(`Your position is ${Math.round((now - fix.t) / MIN)} minutes old`);
   if (plan.length && plan.length < trip) a.push(`The forecast only covers the first ${plan.length} hours of this trip`);
   if (plan.length && plan[0].t - now > 12 * HOUR) a.push('This is a plan, not a final go. Forecasts change, so check again on the day.');
+  if (opinion.worse.length) a.push(`${opinion.worse.length} of ${opinion.count} other weather models ${opinion.worse.length === 1 ? 'is' : 'are'} less favourable than KNMI for this trip`);
   if (plan.some((h) => h.dark)) a.push('Part of this trip is in the dark');
   if (!marine) a.push('Check the KNMI marine forecast before you go, and set the result below.');
   if (state.onboard.state === 'none') a.push('No usable data from your wind instrument');
@@ -399,6 +428,33 @@ function drawWindows(hours) {
   }));
 }
 
+const usableModels = (now, pos) => (state.models && now - state.modelsAt < 6 * HOUR && distanceKm(state.modelsPos, pos) < 5 ? state.models : []);
+
+// Forecasts as issued, without live readings, so the models are compared like for like.
+function drawModels(judged, main, models, o) {
+  const cols = judged.slice(0, state.range), { from, to } = state.plan, box = $('models');
+  const names = (list) => list.map((m) => `${m.name} (${LOOK[m.level].cls})`).join(', ');
+  $('models-note').textContent = !models.length ? 'The other weather models are not available right now. The colours above do not depend on them.'
+    : o.base === null || !o.count ? 'There is not enough data to compare this trip.'
+    : [`For your trip, KNMI's forecast is ${LOOK[o.base].cls}. ${o.same.length} of ${o.count} other models agree.`,
+      o.worse.length ? `Less favourable: ${names(o.worse)}.` : '', o.better.length ? `More favourable: ${names(o.better)}.` : ''].join(' ').trim();
+  box.hidden = !models.length || !cols.length;
+  if (box.hidden) return;
+  const head = el('tr'), corner = el('th', '', 'Wind, kn'); corner.scope = 'col'; head.append(corner);
+  cols.forEach((h, i) => { const c = el('th', i >= from && i < to ? 'trip' : '', nlTime.format(h.t).slice(0, 2)); c.scope = 'col'; c.title = dayTime(h.t); head.append(c); });
+  const rows = [...(main.length ? [{ name: 'KNMI', hours: main }] : []), ...models].map((m) => {
+    const at = new Map(m.hours.map((h) => [h.t, h])), tr = el('tr'), name = el('th', '', m.name); name.scope = 'row'; tr.append(name);
+    for (const c of cols) {
+      const h = at.get(c.t), full = h && Number.isFinite(h.gust), level = full ? classify(h).level : null;
+      const td = el('td', LOOK[level]?.cls ?? 'none', h ? kn(h.wind) : '–');
+      td.title = h ? `${m.name}, ${dayTime(h.t)}: ${full ? LOOK[level].head : 'not rated, no gust data'}. ${compass(h.dir)} ${kn(h.wind)} kn, gusts ${kn(h.gust)} kn` : 'No data';
+      tr.append(td);
+    }
+    return tr;
+  });
+  const table = $('model-table'); table.tHead.replaceChildren(head); table.tBodies[0].replaceChildren(...rows);
+}
+
 function drawStations(live, now) {
   const rows = live.near.filter((s) => s.wind || s.gust || s.wave);
   const waveOnly = live.waves && !rows.some((r) => r.code === live.waves.code);
@@ -423,13 +479,14 @@ function drawStations(live, now) {
 
 // ---- Start ----------------------------------------------------------------
 
-const due = { forecast: 0, masts: 0, posts: 0 };
+const due = { models: 0, forecast: 0, masts: 0, posts: 0 };
 async function update(force) {
   const now = Date.now(), jobs = [];
   const every = (key, ms, load) => { if (force || now - due[key] >= ms) { due[key] = now; jobs.push(load()); } };
   every('forecast', FORECAST_EVERY, loadForecast);
   every('masts', MASTS_EVERY, () => loadKnmi().then(() => { if (state.knmi.ok) state.checkedAt = Date.now(); }));
   every('posts', POSTS_EVERY, loadRws);
+  if (force || now - due.models >= MODELS_EVERY) { due.models = now; loadModels().then(render); } // extra, so nothing waits for it
   if (force) jobs.push(loadOnboard());
   if (!jobs.length) return render();
   // Each source draws as soon as it arrives, so a slow one never holds up the rest.
