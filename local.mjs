@@ -59,7 +59,7 @@ const buoys = async () => {
 };
 
 const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'],
-  '/rules.js': ['rules.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/rules.js': ['rules.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/boat.jpg': ['boat.jpg', 'image/jpeg'], '/icon.svg': ['icon.svg', 'image/svg+xml'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'] };
 
 createServer(async (req, res) => {
