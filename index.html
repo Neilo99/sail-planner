@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lelystad sailing wind</title>
+<meta name="description" content="Go or no-go for the next 12 hours from Deko Marina, Lelystad.">
+<meta name="theme-color" content="#123247">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Lelystad sailing wind</h1>
+  <div class="seg" role="group" aria-label="Location">
+    <button id="mode-marina" aria-pressed="true">Deko Marina</button>
+    <button id="mode-boat" aria-pressed="false">Boat position</button>
+  </div>
+</header>
+<main>
+  <p class="status muted"><span id="place"></span> <span id="updated"></span></p>
+  <div class="top">
+  <section id="verdict" class="verdict none" aria-live="polite">
+    <div class="word"><span id="v-icon" aria-hidden="true"></span><h2 id="v-word">Loading</h2></div>
+    <p id="v-why"></p>
+    <p id="v-tip"></p>
+  </section>
+  <dl id="tiles" class="tiles"></dl>
+  </div>
+  <ul id="alerts" class="alerts" role="status"></ul>
+  <div class="controls">
+    <label>Trip length
+      <select id="trip"><option value="2">2 hours</option><option value="4" selected>4 hours</option><option value="6">6 hours</option><option value="12">12 hours</option></select>
+    </label>
+    <label>KNMI marine forecast
+      <select id="marine"><option value="">Not checked today</option><option value="ok">Below a steady 5</option><option value="five">Steady 5 or more</option></select>
+    </label>
+    <a href="https://www.knmi.nl/nederland-nu/maritiem/marifoon" target="_blank" rel="noopener">Read the KNMI IJsselmeer forecast</a>
+  </div>
+
+  <section>
+    <h2>Next 12 hours</h2>
+    <p id="window" class="muted"></p>
+    <div class="card">
+      <div class="legend"><span><i class="k-wind"></i>Steady wind</span><span><i class="k-gust"></i>Gusts</span><span><i class="k-band"></i>Ideal, 8 to 14 kn</span></div>
+      <div id="chart" role="img"></div>
+      <p id="readout" class="muted"></p>
+    </div>
+    <details><summary>Hour by hour</summary><div id="hours"></div></details>
+  </section>
+
+  <section>
+    <h2>Live on the water</h2>
+    <p id="live-note" class="muted"></p>
+    <div class="scroll"><table id="stations"><thead><tr><th>Station</th><th>Wind</th><th>Gust</th><th>From</th><th>Waves</th><th>Read</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <details>
+    <summary>What the colours mean</summary>
+    <ul>
+      <li><b>Green:</b> 8 to 14 kn from E, SE, S or SW, gusts under 18 kn.</li>
+      <li><b>Orange:</b> lighter than 8 kn, 14 to 17 kn, gusts of 18 to 22 kn, wind from the west, or up to 12 kn from NW to NE.</li>
+      <li><b>Red:</b> a steady 17 kn or more, gusts of 22 kn or more, or above 12 kn from NW to NE.</li>
+      <li><b>Live readings</b> above 15 kn, or gusts above 18 kn, make the next three hours at least one colour worse. If the lake is windier than forecast, the difference is added to the next six hours. Calmer readings never improve the colour.</li>
+    </ul>
+  </details>
+  <footer>
+    <p>A planning aid, not a safety system. You decide whether to sail. Live readings can be up to an hour old.</p>
+    <p>Data: <a href="https://open-meteo.com/">Open-Meteo</a> (KNMI model), <a href="https://www.met.no/">MET Norway</a>, <a href="https://www.buienradar.nl">Buienradar.nl</a>, <a href="https://waterinfo.rws.nl/">Rijkswaterstaat</a>.</p>
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
