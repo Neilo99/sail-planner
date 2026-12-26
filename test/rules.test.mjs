@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, sector, beaufort, compass, summariseBuoys, judge, bestWindow, distanceKm, GREEN, ORANGE, RED } from '../rules.js';
+import { classify, sector, beaufort, compass, summariseBuoys, judge, greenWindows, distanceKm, GREEN, ORANGE, RED } from '../rules.js';
 
 const lvl = (wind, gust, dir) => classify({ wind, gust, dir }).level;
 const NOW = 1.8e12, pos = { lat: 52.533, lon: 5.442 };
@@ -55,12 +55,20 @@ test('calm buoys never improve the forecast', () => {
 test('measured direction can worsen the current hour', () => {
   assert.equal(judge(hrs(13, 16), summariseBuoys([st({ wind: m(13), dir: m(0) })], pos, NOW))[0].level, RED);
 });
-test('marine forecast of 5 turns every hour red', () => {
-  assert.ok(judge(hrs(), { live: false }, { marineFive: true }).every((h) => h.level === RED));
+test('marine forecast of 5 turns the next 24 hours red', () => {
+  const two = Array.from({ length: 48 }, (_, i) => ({ t: NOW + i * 36e5, wind: 10, gust: 14, dir: 135 }));
+  const j = judge(two, { live: false }, { marineFive: true });
+  assert.ok(j.slice(0, 24).every((h) => h.level === RED)); assert.ok(j.slice(24).every((h) => h.level === GREEN));
 });
-test('best window skips dark hours', () => {
-  const j = judge(hrs(), { live: false }).map((h, i) => ({ ...h, dark: i < 3 }));
-  assert.deepEqual(bestWindow(j), { start: 3, length: 9 });
+test('live readings never reach beyond six hours', () => {
+  const two = Array.from({ length: 48 }, (_, i) => ({ t: NOW + i * 36e5, wind: 10, gust: 14, dir: 135 }));
+  const j = judge(two, summariseBuoys([st({ wind: m(25), gust: m(30), dir: m(0) })], pos, NOW));
+  assert.equal(j[0].level, RED); assert.ok(j.slice(6).every((h) => h.level === GREEN && h.wind === 10));
+});
+test('green windows skip dark and non-green hours', () => {
+  const j = hrs().map((h, i) => ({ ...h, level: i === 6 ? ORANGE : GREEN, dark: i < 3 }));
+  assert.deepEqual(greenWindows(j), [{ start: 3, length: 3 }, { start: 7, length: 5 }]);
+  assert.deepEqual(greenWindows([]), []);
 });
 test('distance', () => assert.ok(Math.abs(distanceKm({ lat: 52, lon: 5 }, { lat: 53, lon: 5 }) - 111.2) < 0.5));
 test('an inland or onboard reading does not replace the lake mast', () => {

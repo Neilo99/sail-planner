@@ -1,8 +1,12 @@
 # Lelystad sailing wind
 
-A go or no-go dashboard for a novice crew sailing from Deko Marina, Lelystad. It rates each of the next 12 hours green, orange or red, and keeps itself up to date: live wind masts every 2 minutes, lake posts every 5, the forecast every 10, and your own wind instrument every 5 seconds.
+A go or no-go dashboard for a novice crew sailing from Deko Marina, Lelystad. It rates each of the next 48 hours green, orange or red, and keeps itself up to date: live wind masts every 2 minutes, lake posts every 5, the forecast every 10, and your own wind instrument every 5 seconds.
 
 It is a planning aid, not a safety system.
+
+## Plan ahead
+
+Choose when you would leave and how long you would sail, or tap one of the green daylight windows. The large panel then judges that trip. Use 12, 24 or 48 hours to zoom the chart. Live readings only affect the next six hours, so look again on the day.
 
 ## Put it on GitHub
 
@@ -63,7 +67,7 @@ A masthead sensor measures apparent wind, which includes the boat's own motion. 
 * If the measured wind direction gives a worse colour than the forecast direction, it counts for the next three hours. So 13 kn measured from the north is red even if the forecast says southeast.
 * If the lake is windier than forecast, the difference is added to the next six hours, fading out.
 * Calm readings never improve a colour. Missing data never gives a green.
-* Setting the KNMI marine forecast to **Steady 5 or more** turns everything red until midnight.
+* Setting the KNMI marine forecast to **Steady 5 or more** turns the next 24 hours red. The setting clears at midnight.
 
 All limits are at the top of `rules.js`. Run the tests after changing them:
 

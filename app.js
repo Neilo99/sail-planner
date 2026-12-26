@@ -1,4 +1,4 @@
-import { LIMITS, GREEN, ORANGE, RED, beaufort, compass, sector, distanceKm, summariseBuoys, judge, bestWindow } from './rules.js';
+import { LIMITS, GREEN, ORANGE, RED, beaufort, compass, sector, distanceKm, summariseBuoys, judge, greenWindows } from './rules.js';
 
 const MARINA = { lat: 52.533, lon: 5.442 };
 const OPEN_LAKE = { lat: 52.6, lon: 5.48 }; // IJsselmeer, about 8 km out: rougher than the harbour forecast
@@ -11,7 +11,7 @@ const state = {
   mode: 'marina', gps: null, gpsError: null, watch: null,
   forecast: null, forecastAt: 0, forecastPos: null, forecastError: null,
   knmi: { list: [], ok: false }, rws: { list: [], ok: false }, onboard: { state: 'off' },
-  lastLevel: null, worse: null, pick: 0, hours: [],
+  lastLevel: null, worse: null, pick: null, hours: [], plan: { from: 0, to: 0 }, leave: null, range: 48,
 };
 
 const store = {
@@ -19,6 +19,9 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* private browsing */ } },
 };
 const nlTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit' });
+const nlDay = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Amsterdam', weekday: 'short', day: 'numeric' });
+const dayTime = (t) => (nlDay.format(t) === nlDay.format(Date.now()) ? nlTime.format(t) : `${nlDay.format(t)}, ${nlTime.format(t)}`);
+const AHEAD = 48, FETCH = 56; // a few spare hours, so an ageing forecast still covers 48
 const nlDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(new Date());
 
 async function getJson(url, headers) {
@@ -33,7 +36,7 @@ async function openMeteo(points) {
   const q = new URLSearchParams({
     latitude: points.map((p) => p.lat.toFixed(2)).join(','), longitude: points.map((p) => p.lon.toFixed(2)).join(','),
     hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day',
-    wind_speed_unit: 'kn', timeformat: 'unixtime', forecast_hours: '14', models: 'knmi_seamless',
+    wind_speed_unit: 'kn', timeformat: 'unixtime', forecast_hours: String(FETCH), models: 'knmi_seamless',
   });
   const j = await getJson(`https://api.open-meteo.com/v1/forecast?${q}`);
   const places = (Array.isArray(j) ? j : [j]).map((p) => p.hourly);
@@ -58,7 +61,10 @@ async function metNorway(p) {
     return { t: Date.parse(x.time), wind: d.wind_speed * KN, dir: d.wind_from_direction,
       gust: Number.isFinite(d.wind_speed_of_gust) ? d.wind_speed_of_gust * KN : null,
       dark: (x.data.next_1_hours?.summary?.symbol_code ?? '').endsWith('_night') };
-  }).slice(0, 14);
+  }).slice(0, FETCH);
+  // Further out this service gives one value per 6 hours; keep the hourly part only.
+  const gap = hours.findIndex((h, i) => i && h.t - hours[i - 1].t > HOUR);
+  if (gap > 0) hours.length = gap;
   return { hours, source: 'MET Norway backup, without gusts' };
 }
 
@@ -183,8 +189,14 @@ function render() {
 
   const start = Math.floor(now / HOUR) * HOUR;
   const usable = state.forecast && now - state.forecastAt < 6 * HOUR;
-  const hours = usable ? judge(state.forecast.hours.filter((h) => h.t >= start).slice(0, 12), live, { marineFive: marine === 'five' }) : [];
+  const hours = usable ? judge(state.forecast.hours.filter((h) => h.t >= start).slice(0, AHEAD), live, { marineFive: marine === 'five' }) : [];
   const trip = +$('trip').value;
+  if (state.leave !== null && state.leave <= start) { state.leave = null; state.lastLevel = null; }
+  const found = state.leave === null ? 0 : hours.findIndex((h) => h.t === state.leave);
+  const from = Math.max(0, found);
+  const plan = found < 0 ? [] : hours.slice(from, from + trip);
+  state.plan = { from, to: from + plan.length };
+  leaveOptions(hours);
 
   const fix = boat && boatFix();
   $('place').textContent = !boat ? 'Harbour and open lake 8 km out, whichever is windier'
@@ -192,16 +204,42 @@ function render() {
 
   state.hours = hours;
   $('updated').textContent = state.checkedAt ? `Updates by itself. Live wind checked ${nlTime.format(state.checkedAt)}.` : '';
-  verdict(hours, trip, live);
-  alerts({ live, marine, fix, boat, now, plan: hours.slice(0, trip) });
+  verdict(plan, trip);
+  alerts({ live, marine, fix, boat, now, plan, trip });
   drawTiles(live, now);
   drawChart();
   drawHours(hours);
   drawStations(live, now);
 }
 
-function verdict(hours, trip, live) {
-  const box = $('verdict'), plan = hours.slice(0, trip);
+// Rebuilt only when the hours change, so an open menu is not closed by an update.
+function leaveOptions(hours) {
+  const box = $('leave'), key = `${hours[0]?.t}-${hours.length}`;
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    const groups = new Map();
+    for (const h of hours.slice(1)) {
+      const day = nlDay.format(h.t), o = el('option', '', `${day}, ${nlTime.format(h.t)}`); o.value = h.t;
+      if (!groups.has(day)) { const g = el('optgroup'); g.label = day; groups.set(day, g); }
+      groups.get(day).append(o);
+    }
+    const now = el('option', '', 'Now'); now.value = '';
+    box.replaceChildren(now, ...groups.values());
+  }
+  box.value = state.leave ?? '';
+}
+
+function setLeave(t) {
+  Object.assign(state, { leave: t, pick: null, lastLevel: null, worse: null });
+  render();
+  // Bring the trip into view: widen the chart if needed, then scroll to it on a small screen.
+  if (state.plan.to > state.range) setRange(state.plan.to > 24 ? 48 : 24);
+  const box = $('chart'), shown = Math.min(state.range, state.hours.length);
+  if (shown) box.scrollLeft = (box.scrollWidth / shown) * Math.max(0, state.plan.from - 2);
+}
+
+function verdict(plan, trip) {
+  const box = $('verdict'), later = state.leave !== null;
   const level = plan.length && plan.every((h) => h.level !== null) ? Math.max(...plan.map((h) => h.level)) : null;
   const look = LOOK[level];
   box.className = `verdict ${look?.cls ?? 'none'}`;
@@ -213,8 +251,9 @@ function verdict(hours, trip, live) {
   }
   const worst = plan.find((h) => h.level === level);
   $('v-word').textContent = look.head;
-  $('v-why').textContent = level === GREEN ? `${worst.reasons[0]} for the next ${trip} hours.`
-    : `${worst === plan[0] ? 'Now' : `From ${nlTime.format(worst.t)}`}: ${worst.reasons.join('. ')}.`;
+  const span = `${dayTime(plan[0].t)} to ${nlTime.format(plan.at(-1).t + HOUR)}`;
+  $('v-why').textContent = level === GREEN ? `${worst.reasons[0]}${later ? `, ${span}` : ` for the next ${trip} hours`}.`
+    : `${later ? `Trip ${span}. ` : ''}${worst === plan[0] && !later ? 'Now' : `From ${dayTime(worst.t)}`}: ${worst.reasons.join('. ')}.`;
   $('v-tip').textContent = level !== RED && sector(plan[0].dir) === 'good' && plan[0].wind >= LIMITS.idealMin
     ? 'Offshore wind: rougher further out, and the way home is upwind. Reef early.' : '';
   if (!state.settled) return; // first load: the sources arrive one by one
@@ -225,7 +264,7 @@ function verdict(hours, trip, live) {
   state.lastLevel = level;
 }
 
-function alerts({ live, marine, fix, boat, now, plan }) {
+function alerts({ live, marine, fix, boat, now, plan, trip }) {
   const a = [];
   if (state.worse) a.push(state.worse);
   if (!live.lake && (state.knmi.ok || state.rws.ok)) a.push('No live wind from the lake right now. The colour rests on the forecast.');
@@ -233,6 +272,8 @@ function alerts({ live, marine, fix, boat, now, plan }) {
   if (state.forecastError && state.forecast) a.push(`Forecast not updated since ${nlTime.format(state.forecastAt)}`);
   if (state.forecast?.source.startsWith('MET')) a.push('Backup forecast in use. It has no gusts, so no hour can turn green.');
   if (fix && now - fix.t > 5 * MIN) a.push(`Your position is ${Math.round((now - fix.t) / MIN)} minutes old`);
+  if (plan.length && plan.length < trip) a.push(`The forecast only covers the first ${plan.length} hours of this trip`);
+  if (plan.length && plan[0].t - now > 12 * HOUR) a.push('This is a plan, not a final go. Forecasts change, so check again on the day.');
   if (plan.some((h) => h.dark)) a.push('Part of this trip is in the dark');
   if (!marine) a.push('Check the KNMI marine forecast before you go, and set the result below.');
   if (state.onboard.state === 'none') a.push('No usable data from your wind instrument');
@@ -259,51 +300,70 @@ function drawTiles(live, now) {
 }
 
 function drawChart() {
-  const hours = state.hours, box = $('chart'), W = box.clientWidth;
-  if (!hours.length || !W) { box.replaceChildren(); $('readout').textContent = ''; return; }
-  const L = 30, R = 6, T = 46, H = 170, slot = (W - L - R) / hours.length;
+  const hours = state.hours.slice(0, state.range), box = $('chart'), room = box.clientWidth;
+  if (!hours.length || !room) { box.replaceChildren(); $('readout').textContent = ''; return; }
+  const L = 30, R = 6, T = 46, H = 170, slot = Math.max(19, (room - L - R) / hours.length), W = L + R + slot * hours.length;
   const top = Math.max(25, Math.ceil((Math.max(...hours.map((h) => Math.max(h.wind, h.gust ?? 0))) + 3) / 5) * 5);
   const x = (i) => L + slot * (i + 0.5), y = (v) => T + H - (v / top) * H;
   const make = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; return e; };
-  const root = make('svg', { viewBox: `0 0 ${W} 290`, height: 290 });
+  const root = make('svg', { viewBox: `0 0 ${W} 310`, width: W, height: 310 });
+  hours.forEach((h, i) => { if (h.dark) root.append(make('rect', { class: 'night', x: x(i) - slot / 2, y: T - 10, width: slot, height: H + 10 })); });
   root.append(make('rect', { class: 'band', x: L, width: W - L - R, y: y(LIMITS.idealMax), height: y(LIMITS.idealMin) - y(LIMITS.idealMax) }));
   for (let v = 0; v <= top; v += 5) {
     root.append(make('line', { class: 'grid', x1: L, x2: W - R, y1: y(v), y2: y(v) }));
     if (v % 10 === 0) root.append(make('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, v));
   }
   root.append(make('text', { x: 0, y: T - 8 }, 'kn'));
+  const { from, to } = state.plan;
+  if (to > from && from < hours.length) root.append(make('rect', { class: 'trip', x: x(from) - slot / 2 + 1, y: 31, width: slot * (Math.min(to, hours.length) - from) - 2, height: 4, rx: 2 }));
   const path = (key) => { let pen = 'M'; return hours.map((h, i) => { if (!Number.isFinite(h[key])) { pen = 'M'; return ''; } const p = `${pen}${x(i)} ${y(h[key])}`; pen = 'L'; return p; }).join(''); };
   root.append(make('path', { class: 'gustline', d: path('gust') }), make('path', { class: 'wind', d: path('wind') }));
+  // Label by clock hour so midnight and noon always show when space is tight.
+  const step = slot >= 38 ? 1 : slot >= 24 ? 2 : 3;
   hours.forEach((h, i) => {
-    const cx = x(i), sparse = slot < 38 && i % 2;
+    const cx = x(i), clock = nlTime.format(h.t), label = i === 0 || +clock.slice(0, 2) % step === 0;
+    const newDay = i > 0 && nlDay.format(h.t) !== nlDay.format(hours[i - 1].t);
     root.append(make('rect', { class: `f${h.level}`, x: cx - slot / 2 + 1, y: 2, width: slot - 2, height: 26, rx: 4 }));
-    if (LOOK[h.level]) root.append(make('path', { class: `i${h.level}`, d: LOOK[h.level].icon, transform: `translate(${cx - 8} 7) scale(.67)` }));
-    root.append(make('circle', { class: 'dot', cx, cy: y(h.wind), r: 4.5 }));
-    root.append(make('path', { class: 'arrow', d: 'M0-8V8M-5 3L0 8L5 3', transform: `translate(${cx} ${T + H + 20}) rotate(${h.dir})` }));
-    if (!sparse) {
-      root.append(make('text', { x: cx, y: T + H + 47, 'text-anchor': 'middle' }, compass(h.dir)));
-      root.append(make('text', { class: 'strong', x: cx, y: T + H + 66, 'text-anchor': 'middle' }, i ? nlTime.format(h.t).slice(0, slot < 38 ? 2 : 5) : 'Now'));
+    if (LOOK[h.level]) root.append(make('path', { class: `i${h.level}`, d: LOOK[h.level].icon, transform: `translate(${cx - 7.2} 7.8) scale(.6)` }));
+    if (slot >= 30) root.append(make('circle', { class: 'dot', cx, cy: y(h.wind), r: 4.5 }));
+    root.append(make('path', { class: 'arrow', d: 'M0-7V7M-4.5 2.5L0 7L4.5 2.5', transform: `translate(${cx} ${T + H + 20}) rotate(${h.dir})` }));
+    if (newDay) root.append(make('line', { class: 'day', x1: cx - slot / 2, x2: cx - slot / 2, y1: T - 10, y2: 306 }));
+    // "Now" is wider than a narrow column, so its neighbour gives way.
+    const crowded = i > 0 && i * slot < 38;
+    if (label && !crowded) {
+      if (slot >= 24) root.append(make('text', { x: cx, y: T + H + 47, 'text-anchor': 'middle' }, compass(h.dir)));
+      root.append(make('text', { class: 'strong', x: cx, y: T + H + 66, 'text-anchor': 'middle' }, i ? clock.slice(0, slot < 38 ? 2 : 5) : 'Now'));
     }
-    const hit = make('rect', { class: `hit${i === state.pick ? ' on' : ''}`, x: cx - slot / 2, y: 0, width: slot, height: 290, rx: 4 });
+    const left = hours.length - i;
+    if ((i === 0 && !hours.slice(1, 4).some((n) => nlDay.format(n.t) !== nlDay.format(h.t))) || (newDay && left * slot > 60)) root.append(make('text', { class: 'strong', x: cx - slot / 2 + 4, y: T + H + 88 }, nlDay.format(h.t)));
+    const hit = make('rect', { class: `hit${i === picked() ? ' on' : ''}`, x: cx - slot / 2, y: 0, width: slot, height: 310, rx: 4 });
     hit.onpointerenter = hit.onclick = () => {
-      state.pick = i;
+      state.pick = h.t;
       root.querySelectorAll('.hit').forEach((r, k) => r.setAttribute('class', `hit${k === i ? ' on' : ''}`)); readout();
     };
     root.append(hit);
   });
+  const scrolled = box.scrollLeft;
   box.setAttribute('aria-label', `Wind for the next ${hours.length} hours. The same figures are listed under Hour by hour.`);
-  box.replaceChildren(root); readout();
+  box.replaceChildren(root); box.scrollLeft = scrolled; readout();
+}
+
+// The hour under the pointer, or the start of the trip.
+function picked() {
+  const i = state.hours.findIndex((h) => h.t === state.pick);
+  return i >= 0 ? i : state.plan.from;
 }
 
 function readout() {
-  const h = state.hours[state.pick] ?? state.hours[0];
+  const h = state.hours[picked()];
   if (!h) return;
-  $('readout').textContent = `${nlTime.format(h.t)}: ${LOOK[h.level]?.head ?? 'No data'}. ${compass(h.dir)} ${kn(h.wind)} kn (Bft ${beaufort(h.wind)}), gusts ${kn(h.gust)} kn. ${h.reasons.join('. ')}.${h.raised ? ' Raised to match live readings.' : ''}${h.dark ? ' Dark.' : ''}`;
+  $('readout').textContent = `${dayTime(h.t)}: ${LOOK[h.level]?.head ?? 'No data'}. ${compass(h.dir)} ${kn(h.wind)} kn (Bft ${beaufort(h.wind)}), gusts ${kn(h.gust)} kn. ${h.reasons.join('. ')}.${h.raised ? ' Raised to match live readings.' : ''}${h.dark ? ' Dark.' : ''}`;
 }
 
 function drawHours(hours) {
   const top = Math.max(30, ...hours.map((h) => Math.max(h.wind, h.gust ?? 0))), pct = (v) => `${(v / top) * 100}%`;
-  $('hours').replaceChildren(...hours.map((h) => {
+  let day = null;
+  $('hours').replaceChildren(...hours.slice(0, state.range).flatMap((h) => {
     const row = el('div', 'hour'), look = LOOK[h.level];
     const time = el('div', 'time', nlTime.format(h.t)); if (h.dark) time.append(el('small', '', 'dark'));
     const chip = el('div', `chip ${look?.cls ?? 'none'}`); if (look) chip.append(svg(look.icon)); chip.append(look?.word ?? 'No data');
@@ -314,10 +374,25 @@ function drawHours(hours) {
     const num = el('div', 'num'), arrow = svg('M12 3v18M6 15l6 6 6-6', 'dir'); arrow.style.transform = `rotate(${h.dir}deg)`;
     num.append(arrow, ` ${compass(h.dir)} ${kn(h.wind)} kn`, el('small', '', `gust ${kn(h.gust)}, Bft ${beaufort(h.wind)}`));
     row.append(time, chip, track, num, el('div', 'why', h.reasons.join('. ') + (h.raised ? '. Raised to match live readings' : '')));
-    return row;
+    const today = nlDay.format(h.t), head = today === day ? [] : [el('h3', 'dayname', today)];
+    day = today;
+    return [...head, row];
   }));
-  const w = bestWindow(hours), text = !hours.length ? '' : w ? `Best daylight window: ${nlTime.format(hours[w.start].t)} to ${nlTime.format(hours[w.start].t + w.length * HOUR)}. ` : 'No green daylight hours. ';
-  $('window').textContent = hours.length ? `${text}${state.forecast.source}, updated ${nlTime.format(state.forecastAt)}.` : '';
+  $('ahead').textContent = `Next ${hours.length ? Math.min(state.range, hours.length) : state.range} hours`;
+  $('window').textContent = hours.length ? `${state.forecast.source}, updated ${dayTime(state.forecastAt)}.` : '';
+  drawWindows(hours);
+}
+
+function drawWindows(hours) {
+  const list = greenWindows(hours).map((w) => ({ t: w.start ? hours[w.start].t : null, text: `${dayTime(hours[w.start].t)} to ${nlTime.format(hours[w.start].t + w.length * HOUR)}` }));
+  const box = $('windows'), key = hours.length ? JSON.stringify(list) : 'none';
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  if (!hours.length) { box.replaceChildren(); return; }
+  if (!list.length) { box.replaceChildren(el('span', 'muted', `No green daylight hours in the next ${hours.length} hours`)); return; }
+  box.replaceChildren(el('span', 'muted', 'Green in daylight:'), ...list.map((w) => {
+    const b = el('button', '', w.text); b.title = 'Plan a trip from this time'; b.onclick = () => { setLeave(w.t); scrollTo({ top: 0, behavior: 'smooth' }); }; return b;
+  }));
 }
 
 function drawStations(live, now) {
@@ -360,6 +435,13 @@ async function update(force) {
 }
 $('mode-marina').onclick = () => setMode('marina');
 $('mode-boat').onclick = () => setMode('boat');
+const setRange = (h) => {
+  state.range = h;
+  for (const b of $('range').children) b.setAttribute('aria-pressed', +b.dataset.h === h);
+  render();
+};
+$('range').onclick = (e) => { const h = +e.target.dataset.h; if (h) { store.set('range', h); setRange(h); } };
+$('leave').onchange = () => setLeave($('leave').value ? +$('leave').value : null);
 $('trip').value = store.get('trip') ?? '4';
 $('trip').onchange = () => { store.set('trip', $('trip').value); state.lastLevel = null; state.worse = null; render(); };
 $('marine').onchange = () => { store.set('marine', JSON.stringify({ date: nlDate(), value: $('marine').value })); render(); };
@@ -368,4 +450,5 @@ if (LOCAL) setInterval(() => loadOnboard().then(() => (state.mode === 'boat' ? m
 document.addEventListener('visibilitychange', () => { if (!document.hidden) update(false); });
 addEventListener('online', () => update(true));
 addEventListener('resize', drawChart);
+setRange([12, 24, 48].includes(+store.get('range')) ? +store.get('range') : 48);
 update(true);

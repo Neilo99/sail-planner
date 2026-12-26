@@ -25,17 +25,27 @@ a{color:inherit}
 .tiles small{color:var(--muted);line-height:1.3;margin-top:auto;padding-top:.2rem}
 .tiles .over{border:2px solid var(--r)}
 @media(min-width:56rem){.top{grid-template-columns:1.25fr 1fr}.verdict{display:flex;flex-direction:column;justify-content:center}}
+.bar{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;margin-top:1.7rem}
+.bar h2{font-size:1.1rem;margin:0}
+.bar .seg button{padding:.4rem .8rem}
+.windows{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.6rem 0 .2rem}
+.windows button{font:inherit;min-height:44px;padding:.4rem .8rem;border:0;border-radius:.6rem;background:var(--g);color:var(--g-ink);cursor:pointer}
 .card{background:var(--card);border:1px solid var(--line);border-radius:.9rem;padding:.8rem;margin-top:.6rem}
 .legend{display:flex;flex-wrap:wrap;gap:.2rem 1.2rem;font-size:.9rem;color:var(--muted)}
 .legend span{display:flex;align-items:center;gap:.4rem}
 .legend i{width:1.3rem;border-top:3px solid var(--bar)}
 .legend .k-gust{border-top:2px dashed var(--gust)}
 .legend .k-band{height:.8rem;border:0;background:var(--g);opacity:.2}
-#chart{margin-top:.4rem;min-height:290px}
-#chart svg{display:block;width:100%;overflow:visible}
+.legend .k-dark{height:.8rem;border:0;background:var(--ink);opacity:.13}
+.legend .k-trip{border-top:4px solid var(--ink)}
+#chart{margin-top:.4rem;min-height:290px;overflow-x:auto}
+#chart svg{display:block}
 #chart text{fill:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
 #chart .strong{fill:var(--ink);font-weight:650}
 #chart .grid{stroke:var(--line)}
+#chart .night{fill:var(--ink);opacity:.07}
+#chart .day{stroke:var(--muted);stroke-dasharray:3 3}
+#chart .trip{fill:var(--ink)}
 #chart .band{fill:var(--g);opacity:.14}
 #chart .wind{fill:none;stroke:var(--bar);stroke-width:2.5;stroke-linejoin:round}
 #chart .dot{fill:var(--bar);stroke:var(--card);stroke-width:2}
@@ -62,6 +72,7 @@ select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var
 .controls a{padding:.6rem 0}
 .hour{display:grid;grid-template-columns:3.4rem 6.6rem 1fr 7.6rem;gap:.2rem .8rem;align-items:center;background:var(--card);border-bottom:1px solid var(--line);padding:.55rem .8rem}
 .hour:first-child{border-radius:.7rem .7rem 0 0}.hour:last-child{border-radius:0 0 .7rem .7rem;border:0}
+.dayname{font-size:1rem;margin:1rem 0 .4rem}
 .time{font-weight:650;font-variant-numeric:tabular-nums}
 .time small{display:block;font-weight:400;color:var(--muted)}
 .chip{display:flex;align-items:center;gap:.35rem;border-radius:.45rem;padding:.25rem .5rem;font-weight:600;font-size:.9rem}

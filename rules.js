@@ -103,6 +103,7 @@ export function summariseBuoys(stations, pos, now) {
 // How much of the "buoys are stronger than forecast" difference is carried into each hour.
 const CARRY = [1, 1, 1, 0.75, 0.5, 0.25];
 const BREACH_HOURS = 3;
+const MARINE_HOURS = 24; // today's KNMI marine forecast says little about the day after
 
 // hours: [{t, wind, gust, dir, dark}] from the current hour onward.
 export function judge(hours, buoys, { marineFive = false } = {}) {
@@ -128,18 +129,20 @@ export function judge(hours, buoys, { marineFive = false } = {}) {
       if (bumped > level) level = bumped;
       reasons = ['Live readings are over the limit', ...reasons.filter((r) => !r.startsWith('Good strength'))];
     }
-    if (level !== null && marineFive) { level = RED; reasons = ['KNMI marine forecast: steady Bft 5']; }
+    if (level !== null && marineFive && i < MARINE_HOURS) { level = RED; reasons = ['KNMI marine forecast: steady Bft 5']; }
     return { ...h, wind, gust, level, reasons, raised: k > 0 && (dw * k >= 0.5 || dg * k >= 0.5) };
   });
 }
 
-// Longest run of green hours; the earliest one wins a tie.
-export function bestWindow(judged) {
-  let best = null, start = -1;
+// Every unbroken run of green daylight hours.
+export function greenWindows(judged) {
+  const out = [];
+  let open = false;
   judged.forEach((h, i) => {
-    if (h.level !== GREEN || h.dark) { start = -1; return; }
-    if (start < 0) start = i;
-    if (!best || i - start + 1 > best.length) best = { start, length: i - start + 1 };
+    const ok = h.level === GREEN && !h.dark;
+    if (ok && open) out.at(-1).length++;
+    else if (ok) out.push({ start: i, length: 1 });
+    open = ok;
   });
-  return best;
+  return out;
 }
