@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, sector, beaufort, compass, summariseBuoys, judge, greenWindows, distanceKm, GREEN, ORANGE, RED } from '../rules.js';
+import { classify, isDark, sector, beaufort, compass, summariseBuoys, judge, greenWindows, distanceKm, GREEN, ORANGE, RED } from '../rules.js';
 
 const lvl = (wind, gust, dir) => classify({ wind, gust, dir }).level;
 const NOW = 1.8e12, pos = { lat: 52.533, lon: 5.442 };
@@ -90,5 +90,13 @@ test('above 12 kn from WNW through N to ENE edges is red, forecast or measured',
     const j = judge(hrs(12.5, 15, 135), summariseBuoys([st({ wind: m(12.5), gust: m(15), dir: m(d) })], pos, NOW));
     for (const i of [0, 1, 2]) assert.equal(j[i].level === RED, north, `measured ${d}, hour ${i}`);
     assert.equal(j[3].level, GREEN);
+  }
+});
+test('sunrise and sunset at Lelystad, within 6 minutes', () => {
+  // Almanac times (UTC) for about 52.5 N, 5.4 E.
+  for (const [rise, set] of [['2026-12-21T07:47Z', '2026-12-21T15:28Z'], ['2026-06-21T03:17Z', '2026-06-21T20:03Z']]) {
+    const r = Date.parse(rise), s = Date.parse(set), six = 6 * 60000;
+    assert.equal(isDark(r - six, pos), true); assert.equal(isDark(r + six, pos), false);
+    assert.equal(isDark(s - six, pos), false); assert.equal(isDark(s + six, pos), true);
   }
 });

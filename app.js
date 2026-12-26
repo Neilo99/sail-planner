@@ -1,4 +1,4 @@
-import { LIMITS, GREEN, ORANGE, RED, beaufort, compass, sector, distanceKm, summariseBuoys, judge, greenWindows } from './rules.js';
+import { LIMITS, GREEN, ORANGE, RED, beaufort, compass, isDark, sector, distanceKm, summariseBuoys, judge, greenWindows } from './rules.js';
 
 const MARINA = { lat: 52.533, lon: 5.442 };
 const OPEN_LAKE = { lat: 52.6, lon: 5.48 }; // IJsselmeer, about 8 km out: rougher than the harbour forecast
@@ -35,7 +35,7 @@ async function getJson(url, headers) {
 async function openMeteo(points) {
   const q = new URLSearchParams({
     latitude: points.map((p) => p.lat.toFixed(2)).join(','), longitude: points.map((p) => p.lon.toFixed(2)).join(','),
-    hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day',
+    hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
     wind_speed_unit: 'kn', timeformat: 'unixtime', forecast_hours: String(FETCH), models: 'knmi_seamless',
   });
   const j = await getJson(`https://api.open-meteo.com/v1/forecast?${q}`);
@@ -47,7 +47,7 @@ async function openMeteo(points) {
     if (!at.length) return null;
     const top = at.reduce((a, b) => (b.wind > a.wind ? b : a));
     const gusts = at.map((x) => x.gust).filter(Number.isFinite);
-    return { t: t * 1000, wind: top.wind, dir: top.dir, gust: gusts.length ? Math.max(...gusts) : null, dark: places[0].is_day[i] === 0 };
+    return { t: t * 1000, wind: top.wind, dir: top.dir, gust: gusts.length ? Math.max(...gusts) : null };
   }).filter(Boolean);
   if (hours.length < 12) throw new Error('Incomplete forecast');
   return { hours, main: true, source: 'KNMI model via Open-Meteo' };
@@ -59,8 +59,7 @@ async function metNorway(p) {
   const hours = j.properties.timeseries.map((x) => {
     const d = x.data.instant.details;
     return { t: Date.parse(x.time), wind: d.wind_speed * KN, dir: d.wind_from_direction,
-      gust: Number.isFinite(d.wind_speed_of_gust) ? d.wind_speed_of_gust * KN : null,
-      dark: (x.data.next_1_hours?.summary?.symbol_code ?? '').endsWith('_night') };
+      gust: Number.isFinite(d.wind_speed_of_gust) ? d.wind_speed_of_gust * KN : null };
   }).slice(0, FETCH);
   // Further out this service gives one value per 6 hours; keep the hourly part only.
   const gap = hours.findIndex((h, i) => i && h.t - hours[i - 1].t > HOUR);
@@ -79,6 +78,8 @@ async function loadForecast() {
       if (near && state.forecast.main && Date.now() - state.forecastAt < 2 * HOUR) throw e;
       f = await metNorway(points.at(-1));
     }
+    // Judge light at the middle of each hour.
+    for (const h of f.hours) h.dark = isDark(h.t + HOUR / 2, p);
     Object.assign(state, { forecast: f, forecastAt: Date.now(), forecastPos: p, forecastError: null });
   } catch (e) { state.forecastError = e.message; }
 }

@@ -70,6 +70,17 @@ export function distanceKm(a, b) {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
+// Is the sun below the horizon? Good to a few minutes, which is enough for hourly planning.
+export function isDark(t, { lat, lon }) {
+  const r = Math.PI / 180, d = t / 864e5 - 10957.5; // days since noon, 1 January 2000 UTC
+  const g = (357.529 + 0.98560028 * d) * r;
+  const l = (280.459 + 0.98564736 * d + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * r;
+  const tilt = 23.439 * r, decl = Math.asin(Math.sin(tilt) * Math.sin(l));
+  const ra = Math.atan2(Math.cos(tilt) * Math.sin(l), Math.cos(l));
+  const hour = (280.46062 + 360.98564737 * d + lon) * r - ra;
+  return Math.asin(Math.sin(lat * r) * Math.sin(decl) + Math.cos(lat * r) * Math.cos(decl) * Math.cos(hour)) < -0.833 * r;
+}
+
 export const fresh = (m, now) => m && Number.isFinite(m.v) &&
   now - m.t <= LIMITS.buoyStaleMin * 60000 && m.t - now <= 10 * 60000;
 
