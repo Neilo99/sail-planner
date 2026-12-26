@@ -15,19 +15,21 @@ a{color:inherit}
 .seg button{border:0;background:none;color:inherit;font:inherit;padding:.6rem .9rem;min-height:44px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 :focus-visible{outline:3px solid var(--bar);outline-offset:2px}
-.boat{grid-area:photo;display:block;width:6.5rem;height:4.6rem;object-fit:cover;object-position:50% 60%;border-radius:.6rem;background:var(--track)}
+.boat{grid-area:photo;display:block;width:3.6rem;height:auto;aspect-ratio:4/3;object-fit:cover;object-position:50% 60%;border-radius:.5rem;border:2px solid rgb(255 255 255/.75);align-self:end}
 .status{display:flex;flex-wrap:wrap;gap:.1rem 1.2rem;justify-content:space-between}
-.top{display:grid;grid-template:"status photo" "verdict verdict" "tiles tiles"/1fr auto;gap:.7rem;margin:0 0 .6rem}
-.top .status{grid-area:status;margin:0;align-content:center}
-.top .verdict{grid-area:verdict}
-.tiles{grid-area:tiles;display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin:0}
+.top{display:grid;gap:.7rem;margin:0 0 .6rem}
+.top .status{margin:0}
+.verdict{display:grid;grid-template:"word word" "say photo"/1fr auto;gap:.2rem 1rem}
+.verdict .word{grid-area:word}
+.verdict .say{grid-area:say}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin:0}
 .tiles div{background:var(--card);border:1px solid var(--line);border-radius:.9rem;padding:.7rem .9rem;display:flex;flex-direction:column}
 .tiles dt{color:var(--muted);font-size:.9rem}
 .tiles dd{margin:0}
 .tiles .big{font-size:1.75rem;font-weight:650;line-height:1.2}
 .tiles small{color:var(--muted);line-height:1.3;margin-top:auto;padding-top:.2rem}
 .tiles .over{border:2px solid var(--r)}
-@media(min-width:56rem){.top{grid-template:"status status status" "verdict photo tiles"/1.15fr 15rem 1fr}.boat{width:100%;height:0;min-height:100%;border-radius:.9rem}.verdict{display:flex;flex-direction:column;justify-content:center}}
+@media(min-width:56rem){.top{grid-template-columns:1.25fr 1fr}.top .status{grid-column:1/-1}.verdict{grid-template:"word photo" auto "say photo" auto/1fr auto;align-content:center;column-gap:1.4rem}.boat{width:7.5rem;align-self:center}}
 .bar{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;margin-top:1.7rem}
 .bar h2{font-size:1.1rem;margin:0}
 .bar .seg button{padding:.4rem .8rem}
