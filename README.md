@@ -91,4 +91,10 @@ npm test
 
 Readings within 10 km count. If no lake station within 10 km reports wind, the nearest one within 25 km is added and labelled. The same goes for gusts. From Deko Marina this is the normal situation: Trintelzand is 11 km away and the Houtribdijk mast 13 km.
 
-In **Boat position** mode, your position rounded to about 1 km is sent to the forecast service.
+The rain radar is [Buienradar.nl](https://www.buienradar.nl)'s and the wind map is [Windy.com](https://www.windy.com)'s, both for non-commercial use. They are shown for information and never change the colour.
+
+In **Boat position** mode, your position rounded to about 1 km is sent to the forecast service, Buienradar and Windy.
+
+## Copyright
+
+© 2026 Neilo99. All rights reserved. The weather data and maps belong to their sources.

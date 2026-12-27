@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#123247">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=355ed120">
+<link rel="stylesheet" href="style.css?v=66d8cc13">
 </head>
 <body>
 <header>
@@ -59,10 +59,21 @@
   </section>
 
   <section>
+    <h2>Rain radar and wind map</h2>
+    <div class="maps">
+      <figure><div class="radar"><iframe id="map-radar" title="Rain radar" loading="lazy" scrolling="no"></iframe></div>
+      <figcaption class="muted">Rain radar by <a href="https://www.buienradar.nl" target="_blank" rel="noopener">Buienradar.nl</a></figcaption></figure>
+      <figure><iframe id="map-wind" title="Wind forecast map" loading="lazy"></iframe>
+      <figcaption class="muted">Wind forecast by <a id="windy" href="https://www.windy.com/" target="_blank" rel="noopener">Windy.com</a></figcaption></figure>
+    </div>
+    <p class="muted">These maps are for you to look at. They do not change the colours.</p>
+  </section>
+
+  <section>
     <h2>Do other weather models agree?</h2>
     <p id="models-note" class="muted"></p>
     <div id="models" class="scroll" tabindex="0" role="region" aria-label="Weather models compared" hidden><table id="model-table" class="models"><thead></thead><tbody></tbody></table></div>
-    <p class="muted">KNMI sets the colours on this page. The others show how sure the forecast is. <a href="https://www.windy.com/?52.600,5.480,10" target="_blank" rel="noopener">Open the wind map on Windy</a></p>
+    <p class="muted">KNMI sets the colours on this page. The others show how sure the forecast is.</p>
   </section>
 
   <section>
@@ -85,8 +96,9 @@
   <footer>
     <p>A planning aid, not a safety system. You decide whether to sail. Live readings can be up to an hour old.</p>
     <p>Data: <a href="https://open-meteo.com/">Open-Meteo</a> (KNMI, Météo-France, DWD, UK Met Office and ECMWF models), <a href="https://www.met.no/">MET Norway</a>, <a href="https://www.buienradar.nl">Buienradar.nl</a>, <a href="https://waterinfo.rws.nl/">Rijkswaterstaat</a>.</p>
+    <p>© 2026 Neilo99. All rights reserved. This covers the photo, design and code. The weather data and maps belong to their sources.</p>
   </footer>
 </main>
-<script type="module" src="app.js?v=a742ea54"></script>
+<script type="module" src="app.js?v=c22c1864"></script>
 </body>
 </html>

@@ -239,6 +239,7 @@ function render() {
   drawHours(hours);
   drawModels(hours, main, models, opinion);
   drawStations(live, now);
+  drawMaps();
 }
 
 // Rebuilt only when the hours change, so an open menu is not closed by an update.
@@ -477,6 +478,28 @@ function drawStations(live, now) {
     : 'No recent readings nearby.';
 }
 
+// ---- Map -------------------------------------------------------------------
+
+// Ready-made maps from Buienradar and Windy. Both get a position rounded to about 1 km.
+const RADAR_WIDTH = 550; // the radar comes in a fixed size, so it is scaled to fit
+const MAPS = {
+  radar: { every: 5 * MIN, src: (lat, lon) => `https://gadgets.buienradar.nl/gadget/zoommap/?lat=${lat}&lng=${lon}&overname=2&zoom=8&naam=${state.mode === 'boat' ? 'Boat' : 'Lelystad'}&size=3&voor=1` },
+  wind: { every: HOUR, src: (lat, lon) => `https://embed.windy.com/embed.html?type=map&location=coordinates&metricWind=kt&metricTemp=%C2%B0C&zoom=9&overlay=wind&product=ecmwf&level=surface&lat=${lat}&lon=${lon}` },
+};
+// Loaded again only when due, so a map does not flicker or lose its place while in use.
+function drawMaps() {
+  if (document.hidden) return;
+  const p = position(), lat = p.lat.toFixed(2), lon = p.lon.toFixed(2), now = Date.now();
+  for (const [kind, m] of Object.entries(MAPS)) {
+    const last = m.drawn;
+    if (last && last.mode === state.mode && now - last.at < m.every && distanceKm(last.p, p) < 5) continue;
+    m.drawn = { mode: state.mode, at: now, p };
+    $(`map-${kind}`).src = m.src(lat, lon);
+    if (kind === 'wind') $('windy').href = `https://www.windy.com/?${lat},${lon},9`;
+  }
+}
+const fitRadar = () => { const f = $('map-radar'); f.style.transform = `scale(${f.parentElement.clientWidth / RADAR_WIDTH})`; };
+
 // ---- Start ----------------------------------------------------------------
 
 const due = { models: 0, forecast: 0, masts: 0, posts: 0 };
@@ -510,6 +533,7 @@ setInterval(() => update(false), 30000);
 if (LOCAL) setInterval(() => loadOnboard().then(() => (state.mode === 'boat' ? moved() : render())), 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) update(false); });
 addEventListener('online', () => update(true));
-addEventListener('resize', drawChart);
+addEventListener('resize', () => { drawChart(); fitRadar(); });
+fitRadar();
 setRange([12, 24, 48].includes(+store.get('range')) ? +store.get('range') : 48);
 update(true);
