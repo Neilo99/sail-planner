@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, isDark, sector, beaufort, compass, summariseBuoys, judge, greenWindows, compareModels, distanceKm, GREEN, ORANGE, RED } from '../rules.js';
+import { classify, isDark, sector, beaufort, compass, summariseBuoys, judge, greenWindows, compareModels, distanceKm, squallArea, squallHours, GREEN, ORANGE, RED } from '../rules.js';
 
 const lvl = (wind, gust, dir) => classify({ wind, gust, dir }).level;
 const NOW = 1.8e12, pos = { lat: 52.533, lon: 5.442 };
@@ -109,4 +109,31 @@ test('model comparison: agreement, worse, and missing data left out', () => {
   const none = compareModels([], [{ name: 'a', hours: hrs(20) }], NOW, end);
   assert.equal(none.base, null); assert.equal(none.worse.length, 0);
   assert.equal(compareModels(hrs(), [{ name: 'a', hours: hrs() }], 0, 0).count, 0);
+});
+const T0 = 1.8e12 - (1.8e12 % 36e5), S0 = T0 / 1000;
+const squallData = (levels, extra = {}) => ({ made: S0 - 3600, checked: S0, warnings: [], areas: { 'ijs-south': levels.map((l, i) => [S0 + i * 3600, l, 25, 'I']) }, ...extra });
+const south = squallArea(pos);
+const risks = (d, b = null, now = T0) => squallHours(d, b, south, now)?.map((x) => x.risk) ?? null;
+test('squalls: possible is orange, likely is red, and they never improve a colour', () => {
+  const calm = Array.from({ length: 3 }, (_, i) => ({ t: T0 + i * 36e5, wind: 10, gust: 14, dir: 135 }));
+  const map = new Map(squallHours(squallData([0, 1, 2]), null, south, T0).map((x) => [x.t, x.risk]));
+  assert.deepEqual(judge(calm, null, { squalls: map }).map((h) => h.level), [GREEN, ORANGE, RED]);
+  assert.deepEqual(judge(calm, null, { squalls: map })[2].reasons, ['Squalls likely']);
+  assert.deepEqual(judge(calm, null).map((h) => h.level), [GREEN, GREEN, GREEN]);
+  const rough = judge(calm.map((h) => ({ ...h, wind: 20, gust: 25 })), null, { squalls: map });
+  assert.deepEqual(rough.map((h) => h.level), [RED, RED, RED]);
+  assert.ok(!rough[1].reasons.includes('Squalls possible') && rough[2].reasons.includes('Squalls likely'));
+});
+test('squalls: bulletin raises to possible, a storm warning to likely, old data gives nothing', () => {
+  const iso = (h) => new Date(T0 + h * 36e5).toISOString();
+  const bulletin = { periods: [{ from: iso(1), to: iso(2), areas: [{ text: 'showers, risk of hail' }] }] };
+  assert.deepEqual(risks(squallData([0, 0, 0]), bulletin), [0, 1, 0]);
+  const warn = (what) => squallData([0, 0, 0], { warnings: [{ what, start: S0 + 7200, end: S0 + 9000, areas: { 'ijs-south': 'yellow' } }] });
+  assert.deepEqual(risks(warn('onweersbuien')), [0, 0, 2]);
+  assert.deepEqual(risks(warn('mist')), [0, 0, 0]);
+  assert.equal(risks(squallData([0]), null, T0 + 25 * 36e5), null);
+  assert.equal(risks(undefined), null);
+});
+test('squall area: nearest one, none far away', () => {
+  assert.equal(south.id, 'ijs-south'); assert.equal(squallArea({ lat: 53.2, lon: 5.4 }).id, 'wadden'); assert.equal(squallArea({ lat: 51.9, lon: 4.4 }), null);
 });

@@ -1,8 +1,8 @@
-import { LIMITS, GREEN, ORANGE, RED, beaufort, compass, isDark, sector, distanceKm, summariseBuoys, judge, greenWindows, classify, compareModels } from './rules.js?v=ba108412';
+import { LIMITS, GREEN, ORANGE, RED, beaufort, compass, isDark, sector, distanceKm, summariseBuoys, judge, greenWindows, classify, compareModels, squallArea, squallHours, SQUALL_WORDS } from './rules.js?v=ddbb84cb';
 
 const MARINA = { lat: 52.533, lon: 5.442 };
 const OPEN_LAKE = { lat: 52.6, lon: 5.48 }; // IJsselmeer, about 8 km out: rougher than the harbour forecast
-const KN = 1.943844, MIN = 60000, HOUR = 60 * MIN, FORECAST_EVERY = 10 * MIN, MASTS_EVERY = 2 * MIN, POSTS_EVERY = 5 * MIN, MODELS_EVERY = HOUR;
+const KN = 1.943844, MIN = 60000, HOUR = 60 * MIN, FORECAST_EVERY = 10 * MIN, MASTS_EVERY = 2 * MIN, POSTS_EVERY = 5 * MIN, NOTICES_EVERY = 10 * MIN, MODELS_EVERY = HOUR;
 // Second opinions, shown beside the KNMI model. They never change the colour.
 const MODELS = { meteofrance_seamless: 'Météo-France', dwd_icon_seamless: 'DWD (Germany)', ukmo_seamless: 'UK Met Office', ecmwf_ifs: 'ECMWF (Europe)' };
 const INLAND = new Set([6269, 6273, 6249]); // Lelystad airport, Marknesse, Berkhout
@@ -13,7 +13,7 @@ const state = {
   mode: 'marina', gps: null, gpsError: null, watch: null,
   forecast: null, forecastAt: 0, forecastPos: null, forecastError: null,
   models: null, modelsAt: 0, modelsPos: null,
-  knmi: { list: [], ok: false }, rws: { list: [], ok: false }, onboard: { state: 'off' },
+  knmi: { list: [], ok: false }, rws: { list: [], ok: false }, notices: {}, noticesOk: null, onboard: { state: 'off' },
   lastLevel: null, worse: null, pick: null, hours: [], plan: { from: 0, to: 0 }, leave: null, range: 48,
 };
 
@@ -142,6 +142,14 @@ async function loadRws() {
   } catch { state.rws.ok = false; }
 }
 
+// Squall risk, KNMI's marine bulletin and NAVTEX, collected by a GitHub Action (see scripts/notices).
+async function loadNotices() {
+  const [owner, repo] = LOCAL ? ['neilo99', 'sail-planner'] : [location.hostname.split('.')[0], location.pathname.split('/')[1]];
+  const got = await Promise.all(['squalls', 'bulletin', 'navtex'].map((n) =>
+    getJson(`https://raw.githubusercontent.com/${owner}/${repo}/notices/${n}.json`).then((d) => { state.notices[n] = d; return true; }, () => false)));
+  state.noticesOk = got.every(Boolean); // what loaded before stays, and shows its own age
+}
+
 async function loadOnboard() {
   if (!LOCAL) return;
   try { state.onboard = await getJson('api/onboard'); } catch { state.onboard = { state: 'none' }; }
@@ -213,8 +221,11 @@ function render() {
   $('marine').value = marine ?? '';
 
   const start = Math.floor(now / HOUR) * HOUR;
+  const area = squallArea(pos), squalls = squallHours(state.notices.squalls, state.notices.bulletin, area, now);
+  const count = store.get('squalls') !== 'off';
+  $('sq-count').checked = count;
   const usable = state.forecast && now - state.forecastAt < 6 * HOUR;
-  const hours = usable ? judge(state.forecast.hours.filter((h) => h.t >= start).slice(0, AHEAD), live, { marineFive: marine === 'five' }) : [];
+  const hours = usable ? judge(state.forecast.hours.filter((h) => h.t >= start).slice(0, AHEAD), live, { marineFive: marine === 'five', squalls: count && squalls ? new Map(squalls.map((x) => [x.t, x.risk])) : null }) : [];
   const trip = +$('trip').value;
   if (state.leave !== null && state.leave <= start) { state.leave = null; state.lastLevel = null; }
   const found = state.leave === null ? 0 : hours.findIndex((h) => h.t === state.leave);
@@ -233,12 +244,15 @@ function render() {
   const main = usable && state.forecast.main ? state.forecast.hours : [];
   const opinion = compareModels(main, models, plan[0]?.t ?? 0, plan.length ? plan.at(-1).t + HOUR : 0);
   verdict(plan, trip);
-  alerts({ opinion, live, marine, fix, boat, now, plan, trip });
+  const risk = squallTrip(squalls, start, trip);
+  alerts({ risk, area, count, opinion, live, marine, fix, boat, now, plan, trip });
   drawTiles(live, now);
   drawChart();
   drawHours(hours);
   drawModels(hours, main, models, opinion);
   drawStations(live, now);
+  drawSqualls(risk, area, now);
+  drawNavtex(now);
   drawMaps();
 }
 
@@ -294,7 +308,7 @@ function verdict(plan, trip) {
   state.lastLevel = level;
 }
 
-function alerts({ opinion, live, marine, fix, boat, now, plan, trip }) {
+function alerts({ risk, area, count, opinion, live, marine, fix, boat, now, plan, trip }) {
   const a = [];
   if (state.worse) a.push(state.worse);
   if (!live.lake && (state.knmi.ok || state.rws.ok)) a.push('No live wind from the lake right now. The colour rests on the forecast.');
@@ -305,6 +319,8 @@ function alerts({ opinion, live, marine, fix, boat, now, plan, trip }) {
   if (plan.length && plan.length < trip) a.push(`The forecast only covers the first ${plan.length} hours of this trip`);
   if (plan.length && plan[0].t - now > 12 * HOUR) a.push('This is a plan, not a final go. Forecasts change, so check again on the day.');
   if (opinion.worse.length) a.push(`${opinion.worse.length} of ${opinion.count} other weather models ${opinion.worse.length === 1 ? 'is' : 'are'} less favourable than KNMI for this trip`);
+  if (area && state.noticesOk !== null && !risk.level && !risk.full) a.push('No recent squall forecast for this trip. The colour does not allow for squalls.');
+  else if (risk.level && !count) a.push(`Squalls ${SQUALL_WORDS[risk.level]} during this trip. They are not counted in the colour.`);
   if (plan.some((h) => h.dark)) a.push('Part of this trip is in the dark');
   if (!marine) a.push('Check the KNMI marine forecast before you go, and set the result below.');
   if (state.onboard.state === 'none') a.push('No usable data from your wind instrument');
@@ -478,6 +494,52 @@ function drawStations(live, now) {
     : 'No recent readings nearby.';
 }
 
+// ---- Squalls and NAVTEX ----------------------------------------------------
+
+function squallTrip(squalls, start, trip) {
+  const from = state.leave ?? start, hours = (squalls ?? []).filter((x) => x.t >= from && x.t < from + trip * HOUR);
+  return { hours, full: hours.length === trip, level: hours.length ? Math.max(...hours.map((x) => x.risk)) : null };
+}
+
+const PHENOMENA = { onweersbuien: 'thunderstorms', windstoten: 'severe gusts', waterhozen: 'waterspouts', mist: 'fog', 'zware regen': 'heavy rain', sneeuw: 'snow', gladheid: 'ice', hitte: 'heat', kou: 'cold' };
+function drawSqualls({ hours, full, level }, area, now) {
+  const data = state.notices.squalls, words = ['Low', 'Possible', 'Likely'];
+  $('sq-say').textContent = state.noticesOk === null ? 'Loading.' : !area ? 'There is no squall forecast for this position.'
+    : level === null || (!full && level === 0) ? 'Can’t say: no recent squall forecast for this trip.'
+    : [`Squalls ${SQUALL_WORDS[level]} on this trip${level && hours.some((h) => h.risk !== level) ? `, first at ${dayTime(hours.find((h) => h.risk === level).t)}` : ''}.`,
+      level === 2 ? 'Expect sudden gusts well above the average wind.' : '', full ? '' : 'Part of the trip has no squall forecast.'].join(' ').trim();
+  $('sq-hours').replaceChildren(...hours.map((h) => {
+    const d = el('div', LOOK[h.risk].cls, nlTime.format(h.t)); d.append(el('span', '', words[h.risk])); return d;
+  }));
+  const notes = [];
+  if (hours.some((h) => h.risk === 1 && h.model === 0)) notes.push('KNMI’s marine bulletin mentions thunder or hail, which raises the low hours to possible.');
+  if (area && data) {
+    const old = now - data.checked * 1000 > 25 * HOUR, active = (data.warnings ?? []).filter((w) => w.areas[area.id] && w.end * 1000 > now);
+    if (!data.warnings || old) notes.push('KNMI’s colour-code warnings could not be read lately. Check them in the KNMI app.');
+    else if (!active.length) notes.push(`No KNMI colour-code warning when checked ${dayTime(data.checked * 1000)}.`);
+    for (const w of active) notes.push(`KNMI code ${w.areas[area.id]}: ${PHENOMENA[w.what.toLowerCase()] ?? w.what}, ${dayTime(w.start * 1000)} to ${dayTime(w.end * 1000)}.`);
+    if (data.made) notes.push(`Squall forecast for ${area.name}, made ${dayTime(data.made * 1000)}.`);
+  }
+  $('sq-note').textContent = notes.join(' ');
+}
+
+function drawNavtex(now) {
+  const n = state.notices.navtex;
+  if (!n) { $('nav-say').textContent = state.noticesOk === null ? 'Loading.' : 'The NAVTEX messages did not load.'; return; }
+  const heard = Date.parse(n.heard), bad = n.unreadable.length, many = n.area.length;
+  $('nav-say').textContent = [now - heard > 25 * HOUR ? 'Out of date.' : '',
+    many ? `${many} message${many > 1 ? 's' : ''} for the IJsselmeer or Waddenzee.` : 'No readable message for the IJsselmeer or Waddenzee.',
+    `Listened up to ${dayTime(heard)}.`, bad ? `${bad} Dutch message${bad > 1 ? 's' : ''} could not be read (${n.unreadable.join(', ')}).` : ''].filter(Boolean).join(' ');
+  const key = JSON.stringify([n.area, n.sea]), box = $('nav-area');
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const item = (m) => { const li = el('li'); li.append(el('b', '', m.id), el('p', 'msg', m.text), el('small', 'muted', `Heard ${dayTime(Date.parse(m.heard))}`)); return li; };
+  box.replaceChildren(...n.area.map(item));
+  $('nav-sea').replaceChildren(...n.sea.map(item));
+  $('nav-more').hidden = !n.sea.length;
+  $('nav-sum').textContent = `Dutch North Sea messages (${n.sea.length})`;
+}
+
 // ---- Map -------------------------------------------------------------------
 
 // Ready-made maps from Buienradar and Windy. Both get a position rounded to about 1 km.
@@ -502,13 +564,14 @@ const fitRadar = () => { const f = $('map-radar'); f.style.transform = `scale(${
 
 // ---- Start ----------------------------------------------------------------
 
-const due = { models: 0, forecast: 0, masts: 0, posts: 0 };
+const due = { models: 0, notices: 0, forecast: 0, masts: 0, posts: 0 };
 async function update(force) {
   const now = Date.now(), jobs = [];
   const every = (key, ms, load) => { if (force || now - due[key] >= ms) { due[key] = now; jobs.push(load()); } };
   every('forecast', FORECAST_EVERY, loadForecast);
   every('masts', MASTS_EVERY, () => loadKnmi().then(() => { if (state.knmi.ok) state.checkedAt = Date.now(); }));
   every('posts', POSTS_EVERY, loadRws);
+  every('notices', NOTICES_EVERY, loadNotices);
   if (force || now - due.models >= MODELS_EVERY) { due.models = now; loadModels().then(render); } // extra, so nothing waits for it
   if (force) jobs.push(loadOnboard());
   if (!jobs.length) return render();
@@ -528,6 +591,7 @@ $('range').onclick = (e) => { const h = +e.target.dataset.h; if (h) { store.set(
 $('leave').onchange = () => setLeave($('leave').value ? +$('leave').value : null);
 $('trip').value = store.get('trip') ?? '4';
 $('trip').onchange = () => { store.set('trip', $('trip').value); state.lastLevel = null; state.worse = null; render(); };
+$('sq-count').onchange = (e) => { store.set('squalls', e.target.checked ? 'on' : 'off'); state.lastLevel = null; state.worse = null; render(); };
 $('marine').onchange = () => { store.set('marine', JSON.stringify({ date: nlDate(), value: $('marine').value })); render(); };
 setInterval(() => update(false), 30000);
 if (LOCAL) setInterval(() => loadOnboard().then(() => (state.mode === 'boat' ? moved() : render())), 5000);

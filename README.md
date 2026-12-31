@@ -71,6 +71,7 @@ A masthead sensor measures apparent wind, which includes the boat's own motion. 
 * If the measured wind direction gives a worse colour than the forecast direction, it counts for the next three hours. So 13 kn measured from the north is red even if the forecast says southeast.
 * If the lake is windier than forecast, the difference is added to the next six hours, fading out.
 * Calm readings never improve a colour. Missing data never gives a green.
+* A possible squall makes an hour at least orange and a likely one makes it red. The tick box under **Squalls** leaves them out. With no recent squall forecast the page says so.
 * Setting the KNMI marine forecast to **Steady 5 or more** turns the next 24 hours red. The setting clears at midnight.
 
 All limits are at the top of `rules.js`. After changing any file of the page, run both of these. The first makes sure browsers pick up the new version:
@@ -88,6 +89,8 @@ npm test
 * **Forecast:** KNMI's model through [Open-Meteo](https://open-meteo.com/), for the harbour and a point 8 km out on the IJsselmeer. The windier of the two counts. The comparison models come from the same service. [MET Norway](https://www.met.no/) is the backup; it has no gusts, so it cannot give a green.
 * **KNMI masts:** [Buienradar.nl](https://www.buienradar.nl), every 10 minutes, with gusts.
 * **Lake posts and waves:** [Rijkswaterstaat](https://waterinfo.rws.nl/), typically 20 to 40 minutes behind. Its service refuses calls from web pages, so a GitHub Action collects it. GitHub often starts scheduled jobs late, and can pause them after 60 days without activity in the repository. The laptop version collects it directly.
+
+* **Squalls and NAVTEX:** the GitHub Action **Update squalls and NAVTEX** runs `scripts/notices` and puts the results in the `notices` branch. `squalls.py` reads DWD's 2 km model from Open-Meteo's public archive and KNMI's colour-code warnings. `notices.py` reads KNMI's marine bulletin and the Dutch NAVTEX messages from [PA2OHH](https://www.qsl.net/pa2ohh/)'s amateur receiver log, which can miss or garble messages. A failed read keeps the last file, and the page shows its age. The squall limits were set on 88 days from October to December 2026, so summer is untested.
 
 Readings within 10 km count. If no lake station within 10 km reports wind, the nearest one within 25 km is added and labelled. The same goes for gusts. From Deko Marina this is the normal situation: Trintelzand is 11 km away and the Houtribdijk mast 13 km.
 

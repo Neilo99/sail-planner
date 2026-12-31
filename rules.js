@@ -116,8 +116,43 @@ const CARRY = [1, 1, 1, 0.75, 0.5, 0.25];
 const BREACH_HOURS = 3;
 const MARINE_HOURS = 24; // today's KNMI marine forecast says little about the day after
 
+// ---- Squalls ---------------------------------------------------------------
+
+export const SQUALL_WORDS = ['unlikely', 'possible', 'likely']; // risk 0, 1, 2. Possible is at least orange, likely is red.
+const SQUALL_MAX_AGE = 25 * 36e5;
+const STORMY = /onweer|thunder|waterho|waterspout|windho|squall/i, BULLETIN_STORM = /thunder|hail|squall|severe gust|waterspout/i;
+// The areas squalls.py works out. The same points are listed there.
+const AREAS = [
+  { id: 'ijs-south', name: 'IJsselmeer south, off Lelystad', lat: 52.65, lon: 5.35 },
+  { id: 'ijs-north', name: 'IJsselmeer north', lat: 52.95, lon: 5.3 },
+  { id: 'wadden', name: 'Western Waddenzee, off Harlingen', lat: 53.2, lon: 5.25 },
+];
+export function squallArea(pos) {
+  const a = AREAS.map((x) => ({ ...x, km: distanceKm(pos, x) })).sort((p, q) => p.km - q.km)[0];
+  return a.km <= 40 ? a : null;
+}
+
+// Squall risk by hour: [{t, risk, model, src}], or null when there is no recent squall forecast.
+// The model sets the risk. Thunder or hail in KNMI's marine bulletin makes it at least possible,
+// and a KNMI thunderstorm or waterspout warning makes it likely.
+export function squallHours(data, bulletin, area, now) {
+  const rows = area && data?.areas?.[area.id];
+  if (!rows || !(now - data.made * 1000 < SQUALL_MAX_AGE)) return null;
+  const warned = (data.warnings ?? []).filter((w) => w.areas[area.id] && STORMY.test(w.what));
+  const said = area.id === 'wadden' ? [] : (bulletin?.periods ?? []).filter((p) => p.areas.some((a) => BULLETIN_STORM.test(a.text)));
+  const during = (from, to, t) => from < t + 36e5 && to > t;
+  return rows.map(([s, model, , src]) => {
+    const t = s * 1000;
+    let risk = model;
+    if (said.some((p) => during(Date.parse(p.from), Date.parse(p.to), t))) risk = Math.max(risk, 1);
+    if (warned.some((w) => during(w.start * 1000, w.end * 1000, t))) risk = 2;
+    return { t, risk, model, src };
+  });
+}
+
 // hours: [{t, wind, gust, dir, dark}] from the current hour onward.
-export function judge(hours, buoys, { marineFive = false } = {}) {
+// squalls: a Map from hour to squall risk, or null to leave squalls out of the colour.
+export function judge(hours, buoys, { marineFive = false, squalls = null } = {}) {
   const base = hours[0];
   const over = (obs, fc) => (buoys?.live && Number.isFinite(obs) && Number.isFinite(fc) ? Math.max(0, obs - fc) : 0);
   const dw = base ? over(buoys?.wind, base.wind) : 0;
@@ -141,6 +176,12 @@ export function judge(hours, buoys, { marineFive = false } = {}) {
       reasons = ['Live readings are over the limit', ...reasons.filter((r) => !r.startsWith('Good strength'))];
     }
     if (level !== null && marineFive && i < MARINE_HOURS) { level = RED; reasons = ['KNMI marine forecast: steady Bft 5']; }
+    const risk = squalls?.get(h.t) ?? 0;
+    if (level !== null && risk > 0) {
+      const l = risk === 2 ? RED : ORANGE;
+      if (l > level) { level = l; reasons = []; }
+      if (l === level) reasons = [...reasons, `Squalls ${SQUALL_WORDS[risk]}`];
+    }
     return { ...h, wind, gust, level, reasons, raised: k > 0 && (dw * k >= 0.5 || dg * k >= 0.5) };
   });
 }

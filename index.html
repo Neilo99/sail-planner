@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#123247">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=66d8cc13">
+<link rel="stylesheet" href="style.css?v=fb459d07">
 </head>
 <body>
 <header>
@@ -59,6 +59,15 @@
   </section>
 
   <section>
+    <h2>Squalls</h2>
+    <p id="sq-say">Loading.</p>
+    <div id="sq-hours" class="risk"></div>
+    <p id="sq-note" class="muted"></p>
+    <label class="tick"><input type="checkbox" id="sq-count" checked> Count squalls in the colours</label>
+    <p class="muted">This cannot catch every squall. A dark line of cloud or a sudden wind shift means reef now, whatever this says. <a href="https://www.knmi.nl/nederland-nu/weer/waarschuwingen" target="_blank" rel="noopener">KNMI warnings</a></p>
+  </section>
+
+  <section>
     <h2>Rain radar and wind map</h2>
     <div class="maps">
       <figure><div class="radar"><iframe id="map-radar" title="Rain radar" loading="lazy" scrolling="no"></iframe></div>
@@ -82,6 +91,14 @@
     <div class="scroll"><table id="stations"><thead><tr><th>Station</th><th>Wind</th><th>Gust</th><th>From</th><th>Waves</th><th>Read</th></tr></thead><tbody></tbody></table></div>
   </section>
 
+  <section>
+    <h2>NAVTEX for the area</h2>
+    <p id="nav-say">Loading.</p>
+    <ul id="nav-area" class="messages"></ul>
+    <details id="nav-more" class="inner" hidden><summary id="nav-sum"></summary><ul id="nav-sea" class="messages"></ul></details>
+    <p class="muted">From an <a href="https://www.qsl.net/pa2ohh/" target="_blank" rel="noopener">amateur receiver’s log</a>, which can miss or garble messages. It does not change the colours, and does not replace your own NAVTEX or VHF.</p>
+  </section>
+
   <details>
     <summary>What the colours mean</summary>
     <ul>
@@ -90,15 +107,16 @@
       <li><b>Red:</b> a steady 17 kn or more, gusts of 22 kn or more, or above 12 kn from NW to NE.</li>
       <li><b>Live readings</b> above 15 kn, or gusts above 18 kn, make the next three hours at least one colour worse. A measured direction that is worse than forecast, such as a swing to the north, also counts for three hours. If the lake is windier than forecast, the difference is added to the next six hours. Calmer readings never improve the colour. Live readings do not change hours further ahead.</li>
       <li><b>KNMI marine forecast</b> set to a steady 5 or more makes the next 24 hours red.</li>
+      <li><b>Squalls:</b> possible makes an hour at least orange, likely makes it red. Untick <b>Count squalls in the colours</b> to leave them out. The risk comes from the German weather service’s 2 km model, KNMI’s marine bulletin (thunder or hail means at least possible) and KNMI’s thunderstorm warnings. Each hour also looks at the hour on either side. In a test on 88 autumn days, a squall came on 4 of 9 likely days, 6 of 23 possible days and 1 of 56 low days. Summer is not tested yet.</li>
       <li><b>Other weather models</b> never change the colour. You get a note when any of them is less favourable than KNMI for your trip.</li>
     </ul>
   </details>
   <footer>
     <p>A planning aid, not a safety system. You decide whether to sail. Live readings can be up to an hour old.</p>
-    <p>Data: <a href="https://open-meteo.com/">Open-Meteo</a> (KNMI, Météo-France, DWD, UK Met Office and ECMWF models), <a href="https://www.met.no/">MET Norway</a>, <a href="https://www.buienradar.nl">Buienradar.nl</a>, <a href="https://waterinfo.rws.nl/">Rijkswaterstaat</a>.</p>
+    <p>Data: <a href="https://open-meteo.com/">Open-Meteo</a> (KNMI, Météo-France, DWD, UK Met Office and ECMWF models), <a href="https://www.met.no/">MET Norway</a>, <a href="https://www.buienradar.nl">Buienradar.nl</a>, <a href="https://waterinfo.rws.nl/">Rijkswaterstaat</a>, <a href="https://www.knmi.nl/">KNMI</a>, NAVTEX log by <a href="https://www.qsl.net/pa2ohh/">PA2OHH</a>.</p>
     <p>© 2026 Neilo99. All rights reserved. This covers the photo, design and code. The weather data and maps belong to their sources.</p>
   </footer>
 </main>
-<script type="module" src="app.js?v=c22c1864"></script>
+<script type="module" src="app.js?v=46a24110"></script>
 </body>
 </html>
