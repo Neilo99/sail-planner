@@ -1,0 +1,38 @@
+name: Update squalls and NAVTEX
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/notices/**', '.github/workflows/notices.yml']
+permissions:
+  contents: write
+concurrency:
+  group: notices
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -q omfiles==1.2.0 numpy fsspec s3fs
+      - name: Collect
+        # Starts from the last files: a failed read keeps them, and NAVTEX messages carry over.
+        run: |
+          out="$RUNNER_TEMP/notices"; mkdir -p "$out"
+          if git fetch -q --depth 1 origin notices; then git archive FETCH_HEAD | tar -x -C "$out"; fi
+          python scripts/notices/notices.py "$out" || echo "::warning::Bulletin or NAVTEX was not read, see the log"
+          python scripts/notices/squalls.py "$out" || echo "::warning::Squall risk or KNMI warnings were not read, see the log"
+      - name: Publish to the notices branch
+        # One replaced commit, so the repository does not grow with every run.
+        run: |
+          cd "$RUNNER_TEMP/notices"
+          sha() { git -C "$GITHUB_WORKSPACE" hash-object -w "$PWD/$1"; }
+          tree=$(for f in bulletin navtex squalls; do printf '100644 blob %s\t%s.json\n' "$(sha $f.json)" $f; done | git -C "$GITHUB_WORKSPACE" mktree)
+          cd "$GITHUB_WORKSPACE"
+          commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$tree" -m 'Update squalls and NAVTEX')
+          git push -f origin "$commit:refs/heads/notices"
