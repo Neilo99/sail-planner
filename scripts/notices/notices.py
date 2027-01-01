@@ -41,7 +41,8 @@ def bulletin(page):
         got = blocks(body)
         out = []
         for a in AREAS:
-            forces = [int(n) for n in re.findall(r'\d+', re.split(r'visibility', got[a])[0])]
+            # Gusts can be given in knots ("gusts up to 30 knots"): those are not Beaufort forces.
+            forces = [int(n) for n in re.findall(r'\d+', re.sub(r'\d+(?:\s*(?:-|to)\s*\d+)?\s*(?:knots?|kts?|kn)\b', '', re.split(r'visibility', got[a])[0]))]
             if not forces or not all(0 < n <= 12 for n in forces): raise ValueError(f'{a}: no wind force in "{got[a]}"')
             out.append({'name': a, 'max': max(forces), 'text': got[a]})
         start, end = when(m[1], m[2]), when(m[3], m[4])
