@@ -1,0 +1,39 @@
+{
+ "issued": "2027-01-02T04:52:00Z",
+ "next": "2027-01-02T12:00:00Z",
+ "warning": {},
+ "periods": [
+  {
+   "from": "2027-01-02T06:00:00Z",
+   "to": "2027-01-02T18:00:00Z",
+   "areas": [
+    {
+     "name": "IJsselmeer",
+     "max": 5,
+     "text": "West to southwest 3-4, increasing west to northwest 4-5, showers with hail and risk of thunderstorms, visibility good, in precipitation moderate, sometimes poor."
+    },
+    {
+     "name": "Marken",
+     "max": 5,
+     "text": "West to southwest 3-4, increasing west to northwest 4-5, showers with hail and risk of thunderstorms, visibility good, in precipitation moderate, sometimes poor."
+    }
+   ]
+  },
+  {
+   "from": "2027-01-02T18:00:00Z",
+   "to": "2027-01-03T06:00:00Z",
+   "areas": [
+    {
+     "name": "IJsselmeer",
+     "max": 6,
+     "text": "West to northwest 4-5, increasing 5-6, showers with hail and risk of thunderstorms, visibility good, in precipitation moderate, sometimes poor."
+    },
+    {
+     "name": "Marken",
+     "max": 6,
+     "text": "West to northwest 4-5, increasing 5-6, showers with hail and risk of thunderstorms, visibility good, in precipitation moderate, sometimes poor."
+    }
+   ]
+  }
+ ]
+}
