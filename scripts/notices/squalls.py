@@ -41,11 +41,14 @@ def load(model, t, names, pick):
         return v
     with ThreadPoolExecutor(8) as pool: return times, dict(zip(names, pool.map(one, names)))
 
-def newest(model, names, pick, step, cut=0):
+def newest(model, names, pick, step, cut=0, days=0):  # days: how far a finished run reaches; a run still arriving is shorter
     t = parse(json.loads(fs.cat(f'{B}{model}/latest.json'))['reference_time'])
     if cut: t -= dt.timedelta(hours=t.hour % cut)
     for _ in range(4):
-        try: return t, *load(model, t, names, pick)
+        try:
+            got = load(model, t, names, pick)
+            if got[0][-1] < t.timestamp() + days * 86400: raise ValueError('run still arriving')
+            return t, *got
         except (FileNotFoundError, ValueError) as e: print('  ', model, t, 'not complete:', e); t -= dt.timedelta(hours=step)
     raise RuntimeError(model + ' has no complete run')
 
@@ -65,7 +68,7 @@ def risk():
     names = ['wind_gusts_10m', 'lightning_potential', 'showers', 'cape']
     it, itimes, iv = newest(ICON, names, pick, 3)
     if dt.datetime.now(UTC) - it > dt.timedelta(hours=18): raise RuntimeError(f'newest storm model run is {it}')
-    et, etimes, ev = newest(ECMWF, ['showers', 'cape'], lambda r: np.stack([np.asarray(r[0, o1280_ix(a), :], dtype=float) for a in AREAS]), 12, 12)
+    et, etimes, ev = newest(ECMWF, ['showers', 'cape'], lambda r: np.stack([np.asarray(r[0, o1280_ix(a), :], dtype=float) for a in AREAS]), 12, 12, 8)
     now = dt.datetime.now(UTC).timestamp() // 3600 * 3600; res = {}
     for n, a in enumerate(AREAS):
         rows = [pos[i] for i in CELLS[HOOD[a['id']]]]
